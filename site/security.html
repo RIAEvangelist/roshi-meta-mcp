@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Privacy &amp; Safety — Roshi's Meta MCP</title>
+<link rel="icon" type="image/png" href="assets/logo.png" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<nav class="nav">
+  <a class="nav-brand" href="index.html"><img src="assets/logo.png" alt="Logo" />Roshi's Meta MCP</a>
+  <div class="nav-links">
+    <a href="index.html">Overview</a>
+    <a href="platforms.html">Platforms &amp; Modes</a>
+    <a href="tools.html">MCP Tools &amp; CLI</a>
+    <a class="active" href="security.html">Privacy &amp; Safety</a>
+    <a href="https://github.com/RIAEvangelist/roshi-meta-mcp">GitHub Repo ↗</a>
+  </div>
+</nav>
+<main class="wrap">
+  <h1>Privacy, Encryption &amp; Safety Invariants</h1>
+  <div class="grid">
+    <div class="card">
+      <h3>Dry-Run Preview First</h3>
+      <p>Every outbound mutation (posting, scheduling, commenting, DM sending) stages a preview draft by default and requires explicit <code>dry_run=False, confirm=True</code>.</p>
+    </div>
+    <div class="card">
+      <h3>CLI-Lockable Policy</h3>
+      <p>Run <code>roshi-meta-cli policy lock</code> or <code>read-only-on</code> so no AI agent can weaken ignore lists, redaction rules, or platform scopes.</p>
+    </div>
+    <div class="card">
+      <h3>Encrypted Local Storage</h3>
+      <p>Secrets live strictly outside source repos under <code>TWiN/Roshi-MCP/meta/state/tokens/</code> encrypted via Windows DPAPI or owner-only PBKDF2-HMAC-SHA256.</p>
+    </div>
+    <div class="card">
+      <h3>Non-Destructive SHA-256 Vault</h3>
+      <p>Edits and remote deletions preserve <code>original_text</code>, <code>edit_history</code>, and SHA-256 digests for verifiable local archiving.</p>
+    </div>
+  </div>
+</main>
+<footer><a href="https://github.com/RIAEvangelist/roshi-meta-mcp">GitHub Repository</a> · Runs 100% locally.</footer>
+</body>
+</html>

@@ -1,0 +1,68 @@
+[build-system]
+requires = ["setuptools>=77.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "roshi-meta-mcp"
+version = "0.1.0"
+description = "Roshi's Meta MCP — 100% local unified Meta Suite MCP (Facebook, Messenger, Instagram, Threads, WhatsApp Web & Meta Business Suite) with TWiN's Bridge live sessions, encrypted Graph/Threads/WhatsApp Cloud APIs, offline export importer, SHA-256 FTS5 vault, and dry-run-safe Studio dashboard."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [
+    { name = "RIAEvangelist (Roshi)", email = "flashevangelist@gmail.com" },
+]
+keywords = [
+    "meta",
+    "facebook",
+    "instagram",
+    "messenger",
+    "threads",
+    "whatsapp",
+    "meta-business-suite",
+    "graph-api",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "hermes",
+    "antigravity",
+    "claude",
+    "codex",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Communications",
+]
+dependencies = [
+    "mcp>=1.6.0",
+    "httpx>=0.27.0",
+    "playwright>=1.48.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+[project.urls]
+Homepage = "https://riaevangelist.github.io/roshi-meta-mcp/"
+Documentation = "https://riaevangelist.github.io/roshi-meta-mcp/"
+Repository = "https://github.com/RIAEvangelist/roshi-meta-mcp"
+Issues = "https://github.com/RIAEvangelist/roshi-meta-mcp/issues"
+
+[project.scripts]
+roshi-meta-mcp = "meta_mcp.server:main"
+roshi-meta-cli = "meta_mcp.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["meta_mcp*"]

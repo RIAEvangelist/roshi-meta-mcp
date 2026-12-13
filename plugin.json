@@ -1,0 +1,25 @@
+{
+  "name": "roshi-meta-mcp",
+  "displayName": "Roshi's Meta MCP",
+  "version": "0.1.0",
+  "description": "100% local unified Meta Suite MCP (Facebook, Messenger, Instagram, Threads, WhatsApp Web & Meta Business Suite) with TWiN's Bridge live sessions, DPAPI-encrypted Graph/Threads/WhatsApp APIs, offline export importer, SHA-256 FTS5 vault, and dry-run-safe Studio dashboard.",
+  "author": {
+    "name": "RIAEvangelist (Roshi)",
+    "url": "https://github.com/RIAEvangelist"
+  },
+  "homepage": "https://riaevangelist.github.io/roshi-meta-mcp/",
+  "repository": "https://github.com/RIAEvangelist/roshi-meta-mcp",
+  "logo": "assets/logo.png",
+  "daemon": {
+    "port": 8806,
+    "hostname": "roshi.meta.local",
+    "health_path": "/api/v1/health",
+    "args": ["-m", "meta_mcp.cli", "hosting", "start"]
+  },
+  "suggestedPrompts": [
+    "Connect Facebook, Instagram, and Threads via TWiN's Bridge and check my Meta MCP status",
+    "Import my Facebook & Instagram Download Your Information ZIP export into my local FTS5 vault and search for family photos",
+    "Stage a dry-run preview of a cross-post for my Facebook Page and Threads account before publishing",
+    "Open Roshi's Meta Studio dashboard at https://roshi.meta.local/ and show my unified inbox and Business Suite insights"
+  ]
+}
