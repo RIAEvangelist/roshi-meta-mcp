@@ -61,7 +61,7 @@ Repository = "https://github.com/RIAEvangelist/roshi-meta-mcp"
 Issues = "https://github.com/RIAEvangelist/roshi-meta-mcp/issues"
 
 [project.scripts]
-roshi-meta-mcp = "meta_mcp.server:main"
+roshi-meta-server = "meta_mcp.server:main"
 roshi-meta-cli = "meta_mcp.cli:main"
 
 [tool.setuptools.packages.find]

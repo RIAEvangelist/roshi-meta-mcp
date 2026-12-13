@@ -17,7 +17,12 @@ from meta_mcp.hosting import authorize_request, disable_intranet, enable_intrane
 from meta_mcp.importers import fix_meta_mojibake, import_meta_export
 from meta_mcp.live_browser import MetaBrowserController
 from meta_mcp.policy import MetaPolicy, PolicyLockedError, PolicyViolationError, load_policy, save_policy
+from meta_mcp.server import mcp as meta_mcp_server
 from meta_mcp.vault import MetaVault
+
+
+def test_mcp_server_import_and_tools() -> None:
+    assert meta_mcp_server is not None
 
 
 def test_encrypted_token_roundtrip(tmp_path: Path) -> None:
