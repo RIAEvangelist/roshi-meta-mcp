@@ -626,24 +626,23 @@ class MetaBrowserController:
             }""",
             text,
         )
-        if isinstance(res, dict) and res.get("ok") and res.get("hasBreaks"):
-            return {"ok": True, "len": res.get("len", 0), "method": "paste_event"}
+        if isinstance(res, dict) and res.get("ok"):
+            if res.get("hasBreaks"):
+                return {"ok": True, "len": res.get("len", 0), "method": "paste_event"}
+            # Clear completely via real Ctrl+A + Backspace before attempting line-by-line fallback
+            loc.click()
+            page.keyboard.press("Control+a")
+            time.sleep(0.15)
+            page.keyboard.press("Backspace")
+            time.sleep(0.25)
 
         # 2. Fallback: insert line-by-line with real Enter keystrokes so paragraphs stay crisp
         lines = text.splitlines()
-        page.evaluate(
-            """() => {
-                const el = document.querySelector('div[role="textbox"][contenteditable="true"]');
-                if (!el) return;
-                el.focus();
-                const sel = window.getSelection();
-                const range = document.createRange();
-                range.selectNodeContents(el);
-                sel.removeAllRanges();
-                sel.addRange(range);
-                document.execCommand('delete', false, null);
-            }"""
-        )
+        loc.click()
+        page.keyboard.press("Control+a")
+        time.sleep(0.15)
+        page.keyboard.press("Backspace")
+        time.sleep(0.25)
         for idx, line in enumerate(lines):
             if line:
                 page.evaluate(
@@ -786,14 +785,24 @@ class MetaBrowserController:
             page.locator('[data-roshi-sched-menu="1"]').first.click()
             time.sleep(2.0)
 
-        radio_ok = page.evaluate(
-            """() => {
-                const r = document.querySelector('input[type="radio"][value="SCHEDULE_FOR_LATER"]');
-                if (!r) return false;
-                if (!r.checked) r.click();
-                return true;
-            }"""
-        )
+        radio_ok = False
+        for attempt in range(4):
+            radio_ok = bool(
+                page.evaluate(
+                    """() => {
+                        const r = document.querySelector('input[type="radio"][value="SCHEDULE_FOR_LATER"]');
+                        if (!r) return false;
+                        if (!r.checked) r.click();
+                        return true;
+                    }"""
+                )
+            )
+            if radio_ok:
+                break
+            if attempt == 1 and direct_sched:
+                # Re-click Schedule button in case composer was still settling
+                page.locator('[data-roshi-sched-btn="1"]').first.click()
+            time.sleep(1.5)
         if not radio_ok:
             return {"scheduled_configured": False, "reason": "schedule_radio_not_found"}
         time.sleep(1.0)
