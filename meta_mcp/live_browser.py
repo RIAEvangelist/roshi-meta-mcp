@@ -678,7 +678,8 @@ class MetaBrowserController:
                 r"""() => {
                     const txt = (document.body.innerText || '');
                     const upMatch = txt.match(/Uploading\s*\d*%?/i);
-                    const uploading = !!upMatch || /\b(processing|preparing video|encoding)\b/i.test(txt);
+                    const checkingCopyright = /Checking for copyrighted content/i.test(txt);
+                    const uploading = !!upMatch || checkingCopyright || /\b(processing|preparing video|encoding)\b/i.test(txt);
                     const durMatch = txt.match(/Uploaded media[\s\S]{0,120}\b\d+:\d{2}\b/i);
                     const hasThumbCards = document.querySelectorAll('img[src^="blob:"], img[src*="scontent"]').length >= 2;
                     const hasVideoControls = !!document.querySelector('[aria-label="Edit video"], [aria-label="Remove video"]');
