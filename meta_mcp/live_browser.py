@@ -711,7 +711,7 @@ class MetaBrowserController:
                     video_done = (
                         not state.get("uploading")
                         and not state.get("postBtnDisabled")
-                        and bool(state.get("hasDuration"))
+                        and (bool(state.get("hasDuration")) or (bool(state.get("hasThumbCards")) and bool(state.get("hasVideoControls"))))
                     )
                     if video_done:
                         time.sleep(3.0)
