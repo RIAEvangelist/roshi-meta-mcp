@@ -282,7 +282,7 @@ class MetaBrowserController:
         browser_id: str | None = None,
         profile_directory: str | None = None,
         account_hint: str | None = None,
-        activate_tab: bool = True,
+        activate_tab: bool = False,
     ) -> dict[str, Any]:
         """Connect to a Meta platform via TWiN's Bridge (first) and inspect sign-in readiness."""
         plat = platform.strip().lower()
@@ -503,6 +503,7 @@ class MetaBrowserController:
         confirm: bool = False,
         browser_id: str | None = None,
         profile_directory: str | None = None,
+        activate_tab: bool = False,
     ) -> dict[str, Any]:
         """Dry-run-gated live browser message helper for Messenger, Instagram DMs, or WhatsApp Web."""
         plat = platform.strip().lower()
@@ -549,7 +550,7 @@ class MetaBrowserController:
             browser_id=browser_id,
             profile_directory=profile_directory,
             status_text=f"Sending message on {PLATFORM_META[plat]['label']}…",
-            activate=True,
+            activate=bool(activate_tab),
         )
         if recipient_or_thread.startswith("http"):
             page.goto(recipient_or_thread)
@@ -985,7 +986,8 @@ class MetaBrowserController:
         _ctx, page, opened_new = client.open_context_and_page(
             eff_target_url,
             match_prefixes=[eff_target_url] if plat == "facebook" else _PLATFORM_MATCH_PREFIXES.get(plat),
-            activate=True if (activate_tab or has_video) else False,
+            activate=bool(activate_tab),
+            focus_window=False,
             service_name=f"{SERVICE_NAME} · {PLATFORM_META[plat]['label']}",
             status_text="Scheduling post…" if sched_info else "Publishing post…",
         )

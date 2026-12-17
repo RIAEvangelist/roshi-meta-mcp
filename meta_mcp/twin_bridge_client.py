@@ -509,7 +509,8 @@ class TwinBridgeClient:
         url: str,
         *,
         match_prefixes: list[str] | None = None,
-        activate: bool = True,
+        activate: bool = False,
+        focus_window: bool = False,
         navigate_if_different: bool = False,
         indicator: dict[str, Any] | None = None,
         timeout: float = 40.0,
@@ -520,6 +521,7 @@ class TwinBridgeClient:
                 "url": url,
                 "match_prefixes": match_prefixes,
                 "activate": activate,
+                "focus_window": focus_window,
                 "navigate_if_different": navigate_if_different,
                 "indicator": indicator,
                 "timeout_ms": int(timeout * 1000),
@@ -534,7 +536,8 @@ class TwinBridgeClient:
         target_url: str,
         *,
         match_prefixes: list[str] | None = None,
-        activate: bool = True,
+        activate: bool = False,
+        focus_window: bool = False,
         service_name: str = "TWiN's Bridge",
         status_text: str = "Agent Active",
     ) -> tuple["TwinBridgeContext", "TwinBridgePage", bool]:
@@ -542,6 +545,7 @@ class TwinBridgeClient:
             target_url,
             match_prefixes=match_prefixes,
             activate=activate,
+            focus_window=focus_window,
             indicator={
                 "serviceName": service_name,
                 "statusText": status_text,
@@ -877,7 +881,7 @@ class TwinBridgeContext:
         ]
 
     def new_page(self, url: str = "https://roshi.servers.local/") -> TwinBridgePage:
-        tab, _ = self.client.ensure_tab(url, match_prefixes=["__never_reuse__"], activate=True)
+        tab, _ = self.client.ensure_tab(url, match_prefixes=["__never_reuse__"], activate=False)
         return TwinBridgePage(self.client, int(tab["id"]), initial_url=str(tab.get("url") or url))
 
     def cookies(self, urls: str | list[str] | None = None) -> list[dict[str, Any]]:
