@@ -639,26 +639,33 @@ class MetaBrowserController:
         page: Any,
         *,
         has_video: bool,
-        timeout_sec: int = 300,
+        timeout_sec: int = 480,
     ) -> dict[str, Any]:
         """Wait until attached Facebook photo/video finishes uploading and the primary button enables."""
-        deadline = time.time() + max(30, int(timeout_sec))
+        deadline = time.time() + max(45, int(timeout_sec))
         last_state: dict[str, Any] = {}
-        # Give Facebook a few seconds to register the file input change and show upload UI
-        time.sleep(3.0 if has_video else 2.0)
+        # Give Facebook enough time to register the file input, morph into Create reel, and begin uploading
+        time.sleep(5.0 if has_video else 2.5)
+        saw_uploading = False
         while time.time() < deadline:
             state = page.evaluate(
-                """() => {
+                r"""() => {
                     const txt = (document.body.innerText || '');
-                    const uploading = /\\b(uploading|processing|preparing video|encoding)\\b|\\b\\d{1,2}%\\b/i.test(txt);
-                    const hasVideoEl = !!document.querySelector('video, [aria-label*="Video options"], [aria-label*="Edit video"], [aria-label*="Remove video"]');
-                    const hasImgEl = !!document.querySelector('[aria-label*="Edit photo"], [aria-label*="Remove photo"], img[src^="blob:"], img[src*="scontent"]');
+                    const upMatch = txt.match(/Uploading\s*\d*%?/i);
+                    const uploading = !!upMatch || /\b(processing|preparing video|encoding)\b/i.test(txt);
+                    const durMatch = txt.match(/Uploaded media[\s\S]{0,120}\b\d+:\d{2}\b/i);
+                    const hasThumbCards = document.querySelectorAll('img[src^="blob:"], img[src*="scontent"]').length >= 2;
+                    const hasVideoControls = !!document.querySelector('[aria-label="Edit video"], [aria-label="Remove video"]');
+                    const hasImgEl = !!document.querySelector('[aria-label*="Edit photo"], [aria-label*="Remove photo"], img[src^="blob:"]');
                     const postBtn = document.querySelector('[role="button"][aria-label="Post"], [role="button"][aria-label="Schedule"]');
                     const disabled = postBtn ? (postBtn.getAttribute('aria-disabled') === 'true') : true;
                     const errMatch = txt.match(/(couldn.?t upload|upload failed|video is too long|unsupported format|something went wrong)/i);
                     return {
                         uploading,
-                        hasVideoEl,
+                        upText: upMatch ? upMatch[0] : '',
+                        hasDuration: !!durMatch,
+                        hasThumbCards,
+                        hasVideoControls,
                         hasImgEl,
                         postBtnFound: !!postBtn,
                         postBtnDisabled: disabled,
@@ -668,46 +675,74 @@ class MetaBrowserController:
             )
             if isinstance(state, dict):
                 last_state = state
+                if state.get("uploading"):
+                    saw_uploading = True
                 if state.get("errorText"):
                     return {"ready": False, "reason": "upload_error", "state": state}
-                media_present = state.get("hasVideoEl") if has_video else (state.get("hasImgEl") or state.get("hasVideoEl"))
-                if not state.get("uploading") and not state.get("postBtnDisabled") and (media_present or not has_video):
-                    # Confirm stability for 2 seconds (Facebook occasionally flips from Uploading -> Processing)
-                    time.sleep(2.5)
-                    recheck = page.evaluate(
-                        """() => {
-                            const txt = (document.body.innerText || '');
-                            const uploading = /\\b(uploading|processing|preparing video|encoding)\\b|\\b\\d{1,2}%\\b/i.test(txt);
-                            const postBtn = document.querySelector('[role="button"][aria-label="Post"], [role="button"][aria-label="Schedule"]');
-                            return { uploading, disabled: postBtn ? (postBtn.getAttribute('aria-disabled') === 'true') : true };
-                        }"""
+                if has_video:
+                    # Video is genuinely uploaded once `Uploading` is gone AND Facebook displays the decoded duration (`1:32`, `6:40`, etc.)
+                    video_done = (
+                        not state.get("uploading")
+                        and not state.get("postBtnDisabled")
+                        and bool(state.get("hasDuration"))
                     )
-                    if isinstance(recheck, dict) and not recheck.get("uploading") and not recheck.get("disabled"):
+                    if video_done:
+                        time.sleep(3.0)
+                        recheck = page.evaluate(
+                            r"""() => {
+                                const txt = (document.body.innerText || '');
+                                const uploading = /Uploading\s*\d*%?/i.test(txt);
+                                const postBtn = document.querySelector('[role="button"][aria-label="Post"], [role="button"][aria-label="Schedule"]');
+                                return { uploading, disabled: postBtn ? (postBtn.getAttribute('aria-disabled') === 'true') : true };
+                            }"""
+                        )
+                        if isinstance(recheck, dict) and not recheck.get("uploading") and not recheck.get("disabled"):
+                            return {"ready": True, "saw_uploading": saw_uploading, "state": state}
+                else:
+                    if not state.get("uploading") and not state.get("postBtnDisabled") and state.get("hasImgEl"):
                         return {"ready": True, "state": state}
             time.sleep(3.0)
-        return {"ready": False, "reason": "timeout", "state": last_state}
+        return {"ready": False, "reason": "timeout", "saw_uploading": saw_uploading, "state": last_state}
 
     def _drive_facebook_schedule_picker(self, page: Any, sched_info: dict[str, Any]) -> dict[str, Any]:
-        """Configure Facebook's native Professional Dashboard `Scheduling options` dialog."""
-        more_loc = page.locator('[aria-label="More post options"]').first
-        if more_loc.count() == 0:
-            return {"scheduled_configured": False, "reason": "more_post_options_not_found"}
-        more_loc.click()
-        time.sleep(1.5)
-        clicked_menu = page.evaluate(
+        """Configure Facebook's native Professional Dashboard `Scheduling options` dialog (Reel & Post modes)."""
+        # Mode A (Video/Reel composer): direct `Schedule` button at bottom-left next to `Post`
+        direct_sched = page.evaluate(
             """() => {
-                for (const el of document.querySelectorAll('[role="menuitem"], [role="button"]')) {
-                    if (/^schedule post/i.test((el.innerText || '').trim())) {
-                        el.click();
+                for (const el of document.querySelectorAll('[role="button"], button')) {
+                    if ((el.innerText || '').trim() === 'Schedule' && el.getAttribute('aria-disabled') !== 'true') {
+                        el.setAttribute('data-roshi-sched-btn', '1');
                         return true;
                     }
                 }
                 return false;
             }"""
         )
-        if not clicked_menu:
-            return {"scheduled_configured": False, "reason": "schedule_menuitem_not_found"}
-        time.sleep(2.0)
+        if direct_sched:
+            page.locator('[data-roshi-sched-btn="1"]').first.click()
+            time.sleep(2.0)
+        else:
+            # Mode B (Text/Photo composer): `More post options` -> `Schedule post`
+            more_loc = page.locator('[aria-label="More post options"]').first
+            if more_loc.count() == 0:
+                return {"scheduled_configured": False, "reason": "schedule_trigger_not_found"}
+            more_loc.click()
+            time.sleep(1.5)
+            clicked_menu = page.evaluate(
+                """() => {
+                    for (const el of document.querySelectorAll('[role="menuitem"], [role="button"]')) {
+                        if (/^schedule post/i.test((el.innerText || '').trim())) {
+                            el.setAttribute('data-roshi-sched-menu', '1');
+                            return true;
+                        }
+                    }
+                    return false;
+                }"""
+            )
+            if not clicked_menu:
+                return {"scheduled_configured": False, "reason": "schedule_menuitem_not_found"}
+            page.locator('[data-roshi-sched-menu="1"]').first.click()
+            time.sleep(2.0)
 
         radio_ok = page.evaluate(
             """() => {
@@ -725,7 +760,6 @@ class MetaBrowserController:
         fb_time = sched_info["fb_time"]
 
         def _set_labeled_input(label_word: str, target_val: str) -> dict[str, Any]:
-            # Locate the text input whose nearby label text contains Date or Time
             idx_info = page.evaluate(
                 """(lbl) => {
                     const inputs = Array.from(document.querySelectorAll('input[type="text"]'));
@@ -733,9 +767,8 @@ class MetaBrowserController:
                         const el = inputs[i];
                         const near = ((el.closest('label')?.innerText || el.parentElement?.innerText || '') + ' ' + (el.getAttribute('aria-label') || '')).toLowerCase();
                         if (near.includes(lbl)) {
-                            el.focus();
-                            el.select();
-                            return { found: true, index: i, id: el.id || '' };
+                            el.setAttribute('data-roshi-sched-field', lbl);
+                            return { found: true, index: i, prev: el.value || '' };
                         }
                     }
                     return { found: false };
@@ -744,54 +777,60 @@ class MetaBrowserController:
             )
             if not (isinstance(idx_info, dict) and idx_info.get("found")):
                 return {"ok": False, "reason": f"{label_word}_input_not_found"}
-            selector = f'#{idx_info["id"]}' if idx_info.get("id") else 'input[type="text"]'
-            loc = page.locator(selector).first if idx_info.get("id") else page.locator('input[type="text"]').nth(int(idx_info["index"]))
+            loc = page.locator(f'input[data-roshi-sched-field="{label_word.lower()}"]').first
             loc.click()
-            time.sleep(0.3)
-            # Clear & set value via React-friendly setter + fill fallback
-            loc.fill(target_val)
-            time.sleep(0.4)
-            page.keyboard.press("Enter")
-            time.sleep(0.4)
-            page.keyboard.press("Tab")
-            time.sleep(0.4)
-            val_now = page.evaluate(
-                """(idx) => {
-                    const inputs = Array.from(document.querySelectorAll('input[type="text"]'));
-                    return inputs[idx] ? inputs[idx].value : '';
+            time.sleep(0.35)
+            # Clear existing prefilled value cleanly and type the new value so React updates controlled state
+            page.evaluate(
+                """(lbl) => {
+                    const el = document.querySelector(`input[data-roshi-sched-field="${lbl}"]`);
+                    if (el) { el.focus(); el.select(); }
                 }""",
-                int(idx_info["index"]),
+                label_word.lower(),
             )
-            return {"ok": bool(val_now), "value": val_now}
+            loc.fill(target_val)
+            time.sleep(0.45)
+            page.keyboard.press("Enter")
+            time.sleep(0.35)
+            page.keyboard.press("Tab")
+            time.sleep(0.35)
+            val_now = page.evaluate(
+                """(lbl) => {
+                    const el = document.querySelector(`input[data-roshi-sched-field="${lbl}"]`);
+                    return el ? el.value : '';
+                }""",
+                label_word.lower(),
+            )
+            return {"ok": bool(val_now), "value": val_now, "target": target_val}
 
         date_res = _set_labeled_input("date", fb_date)
         time_res = _set_labeled_input("time", fb_time)
         time.sleep(1.0)
 
-        done_clicked = page.evaluate(
+        done_tagged = page.evaluate(
             """() => {
-                const btns = Array.from(document.querySelectorAll('[role="button"][aria-label="Done"], [role="button"]'));
+                const btns = Array.from(document.querySelectorAll('[role="dialog"] [role="button"], [role="button"][aria-label="Done"], [role="button"]'));
                 for (const b of btns) {
                     const t = (b.innerText || '').trim();
                     const a = b.getAttribute('aria-label') || '';
                     if ((t === 'Done' || a === 'Done') && b.getAttribute('aria-disabled') !== 'true') {
-                        b.click();
-                        return { clicked: true };
+                        b.setAttribute('data-roshi-sched-done', '1');
+                        return { found: true };
                     }
                 }
-                const errText = (document.body.innerText || '').slice(-600);
-                return { clicked: false, tail: errText };
+                return { found: false, tail: (document.body.innerText || '').slice(-600) };
             }"""
         )
-        if not (isinstance(done_clicked, dict) and done_clicked.get("clicked")):
+        if not (isinstance(done_tagged, dict) and done_tagged.get("found")):
             return {
                 "scheduled_configured": False,
                 "reason": "done_button_disabled_or_missing",
                 "date_res": date_res,
                 "time_res": time_res,
-                "details": done_clicked,
+                "details": done_tagged,
             }
-        time.sleep(1.5)
+        page.locator('[data-roshi-sched-done="1"]').first.click()
+        time.sleep(1.8)
         return {
             "scheduled_configured": True,
             "date_res": date_res,
@@ -906,7 +945,7 @@ class MetaBrowserController:
         _ctx, page, opened_new = client.open_context_and_page(
             eff_target_url,
             match_prefixes=[eff_target_url] if plat == "facebook" else _PLATFORM_MATCH_PREFIXES.get(plat),
-            activate=activate_tab,
+            activate=True if (activate_tab or has_video) else False,
             service_name=f"{SERVICE_NAME} · {PLATFORM_META[plat]['label']}",
             status_text="Scheduling post…" if sched_info else "Publishing post…",
         )
@@ -922,12 +961,7 @@ class MetaBrowserController:
                 if any(hint in page.url.lower() for hint in _LOGIN_URL_HINTS):
                     return {"status": "needs_user_login", "platform": plat, "current_url": page.url}
 
-                if full_body:
-                    fill_res = self._fill_lexical_editor(page, full_body)
-                    if not fill_res.get("ok"):
-                        return {"status": "composer_fill_failed", "platform": plat, "details": fill_res}
-                    time.sleep(1.0)
-
+                # Upload media FIRST so Facebook finishes morphing `Create post` -> `Create reel` before we enter caption
                 upload_state: dict[str, Any] = {"ready": True}
                 if clean_media:
                     file_sel = 'input[type="file"][accept*="video"]' if has_video else 'input[type="file"]'
@@ -950,6 +984,12 @@ class MetaBrowserController:
                             "upload_state": upload_state,
                         }
 
+                if full_body:
+                    fill_res = self._fill_lexical_editor(page, full_body)
+                    if not fill_res.get("ok"):
+                        return {"status": "composer_fill_failed", "platform": plat, "details": fill_res}
+                    time.sleep(1.2)
+
                 sched_res: dict[str, Any] | None = None
                 if sched_info:
                     sched_res = self._drive_facebook_schedule_picker(page, sched_info)
@@ -961,18 +1001,26 @@ class MetaBrowserController:
                             "details": sched_res,
                         }
 
-                # Click primary submit button: Schedule (when scheduled) or Post (when immediate)
+                # Click primary submit button via real pointer click (`locator.click()`):
+                # When scheduled, Facebook changes the primary blue button label to `Schedule` (or keeps `Post` in some variants).
                 primary_labels = ("Schedule", "Post") if sched_info else ("Post",)
                 submitted_label = ""
                 for lbl in primary_labels:
-                    clicked = page.evaluate(
+                    tagged = page.evaluate(
                         """(label) => {
-                            const btns = Array.from(document.querySelectorAll('[role="button"][aria-label], button'));
+                            const btns = Array.from(document.querySelectorAll('[role="button"][aria-label], [role="button"], button'));
+                            // Prefer the primary submit button with matching aria-label first, else last visible matching button
                             for (const b of btns) {
                                 const a = (b.getAttribute('aria-label') || '').trim();
+                                if (a === label && b.getAttribute('aria-disabled') !== 'true') {
+                                    b.setAttribute('data-roshi-submit-btn', label);
+                                    return true;
+                                }
+                            }
+                            for (const b of btns.reverse()) {
                                 const t = (b.innerText || '').trim();
-                                if ((a === label || t === label) && b.getAttribute('aria-disabled') !== 'true') {
-                                    b.click();
+                                if (t === label && b.getAttribute('aria-disabled') !== 'true') {
+                                    b.setAttribute('data-roshi-submit-btn', label);
                                     return true;
                                 }
                             }
@@ -980,7 +1028,8 @@ class MetaBrowserController:
                         }""",
                         lbl,
                     )
-                    if clicked:
+                    if tagged:
+                        page.locator(f'[data-roshi-submit-btn="{lbl}"]').first.click()
                         submitted_label = lbl
                         break
 
@@ -993,11 +1042,11 @@ class MetaBrowserController:
                     }
 
                 # Wait for submission confirmation / redirect away from /post/create
-                confirm_deadline = time.time() + 45.0
+                confirm_deadline = time.time() + 60.0
                 final_url = page.url
                 confirmed = False
                 while time.time() < confirm_deadline:
-                    time.sleep(2.0)
+                    time.sleep(2.5)
                     info = page.scripting_action("page_info") or {}
                     final_url = str(info.get("url") or page.url)
                     if "/post/create" not in final_url:
@@ -1006,7 +1055,7 @@ class MetaBrowserController:
                     toast = page.evaluate(
                         """() => {
                             const txt = (document.body.innerText || '');
-                            return /(your post has been scheduled|post scheduled|your post is now published|shared to your profile|processing your video)/i.test(txt);
+                            return /(your post has been scheduled|post scheduled|reel scheduled|your reel is being processed|your post is now published|shared to your profile|processing your video)/i.test(txt);
                         }"""
                     )
                     if toast:
