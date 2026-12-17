@@ -775,16 +775,21 @@ class MetaBrowserController:
                 page.evaluate(
                     """() => {
                         const r = document.querySelector('input[type="radio"][value="SCHEDULE_FOR_LATER"]');
-                        if (!r) return false;
-                        if (!r.checked) r.click();
-                        return true;
+                        if (r) {
+                            if (!r.checked) r.click();
+                            return true;
+                        }
+                        // In Reel Scheduling options, "Schedule for later" is often pre-selected and Date/Time inputs are already mounted
+                        const inputs = Array.from(document.querySelectorAll('input[type="text"]'));
+                        const hasDate = inputs.some(el => ((el.closest('label')?.innerText || el.parentElement?.innerText || '') + ' ' + (el.getAttribute('aria-label') || '')).toLowerCase().includes('date'));
+                        const hasTime = inputs.some(el => ((el.closest('label')?.innerText || el.parentElement?.innerText || '') + ' ' + (el.getAttribute('aria-label') || '')).toLowerCase().includes('time'));
+                        return hasDate && hasTime;
                     }"""
                 )
             )
             if radio_ok:
                 break
             if attempt == 1 and direct_sched:
-                # Re-click Schedule button in case composer was still settling
                 page.locator('[data-roshi-sched-btn="1"]').first.click()
             time.sleep(1.5)
         if not radio_ok:
