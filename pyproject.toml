@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "roshi-meta-mcp"
-version = "0.1.1"
+version = "0.1.2"
 description = "Roshi's Meta MCP — 100% local unified Meta Suite MCP (Facebook, Messenger, Instagram, Threads, WhatsApp Web & Meta Business Suite) with TWiN's Bridge live sessions, encrypted Graph/Threads/WhatsApp Cloud APIs, offline export importer, SHA-256 FTS5 vault, and dry-run-safe Studio dashboard."
 readme = "README.md"
 license = "MIT"

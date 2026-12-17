@@ -1,8 +1,11 @@
 {
   "name": "roshi-meta-mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "100% local unified Meta Suite MCP (Facebook, Messenger, Instagram, Threads, WhatsApp Web & Meta Business Suite).",
-  "author": { "name": "RIAEvangelist (Roshi)", "url": "https://github.com/RIAEvangelist" },
+  "author": {
+    "name": "RIAEvangelist (Roshi)",
+    "url": "https://github.com/RIAEvangelist"
+  },
   "homepage": "https://riaevangelist.github.io/roshi-meta-mcp/",
   "repository": "https://github.com/RIAEvangelist/roshi-meta-mcp",
   "license": "MIT",
