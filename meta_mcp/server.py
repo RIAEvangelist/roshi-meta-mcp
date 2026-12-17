@@ -205,18 +205,59 @@ def get_insights_summary(platform: str | None = None, limit: int = 50) -> str:
 @mcp.tool()
 def publish_meta_post(
     platform: str,
-    account_id: str,
     body: str,
+    account_id: str = "",
+    mode: str = "auto",
+    media_paths: list[str] | None = None,
     media_url: str = "",
     link: str = "",
+    target_url: str = "",
+    schedule_at: str = "",
     scheduled_publish_time: int | None = None,
+    upload_timeout_sec: int = 300,
+    browser_id: str | None = None,
+    profile_directory: str | None = None,
+    account_hint: str | None = None,
     dry_run: bool = True,
     confirm: bool = False,
 ) -> str:
-    """Publish or schedule a post/Reel/Thread via official Meta APIs. ALWAYS defaults to dry_run=True preview; requires dry_run=False and confirm=True to publish."""
+    """Publish or schedule a Meta post/Reel/Thread via TWiN's Bridge live browser ('browser') or official Meta APIs ('graph_api').
+
+    ALWAYS defaults to dry_run=True preview; requires dry_run=False and confirm=True to publish or schedule.
+    In mode='auto' (default), uses TWiN's Bridge browser publishing for local media_paths, schedule_at, or
+    browser-connected accounts without an official API token, and uses official Graph/Threads API when an
+    API-tokenized account_id is supplied without local media_paths.
+    """
+    eff_mode = (mode or "auto").strip().lower()
+    plat = platform.strip().lower()
+    use_browser = eff_mode == "browser"
+    if eff_mode == "auto":
+        if media_paths or schedule_at or target_url or not account_id:
+            use_browser = True
+        else:
+            acct = _VAULT.get_account(account_id)
+            use_browser = not bool(acct and acct.get("token_configured"))
+
+    if use_browser:
+        return _json(
+            _BROWSER.publish_browser_post(
+                platform=plat,
+                body=body,
+                media_paths=media_paths,
+                link=link,
+                target_url=target_url,
+                schedule_at=schedule_at,
+                upload_timeout_sec=upload_timeout_sec,
+                dry_run=dry_run,
+                confirm=confirm,
+                browser_id=browser_id,
+                profile_directory=profile_directory,
+                account_hint=account_hint,
+            )
+        )
     return _json(
         _GRAPH.publish_post(
-            platform=platform,
+            platform=plat,
             account_id=account_id,
             body=body,
             media_url=media_url,

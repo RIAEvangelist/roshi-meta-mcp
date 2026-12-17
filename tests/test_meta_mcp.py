@@ -300,3 +300,48 @@ def test_hosting_and_live_dashboard_endpoints(tmp_path: Path) -> None:
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_browser_publish_dry_run_and_schedule_validation(tmp_path: Path) -> None:
+    from datetime import datetime, timedelta
+    from meta_mcp.live_browser import parse_schedule_datetime
+
+    cfg = tmp_path / "state"
+    vault = MetaVault(db_path=tmp_path / "vault" / "meta.db", config_dir=cfg)
+    ctrl = MetaBrowserController(vault=vault, config_dir=cfg)
+
+    fake_vid = tmp_path / "demo_showdown.mp4"
+    fake_vid.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 1024)
+
+    future_dt = (datetime.now().astimezone() + timedelta(days=2)).replace(hour=10, minute=0, second=0, microsecond=0)
+    parsed = parse_schedule_datetime(future_dt.isoformat())
+    assert parsed["fb_time"] == "10:00 AM"
+    assert str(future_dt.year) in parsed["fb_date"]
+
+    # Past schedule must be rejected
+    with pytest.raises(ValueError):
+        parse_schedule_datetime("2020-01-01 10:00")
+
+    # Dry-run preview succeeds and stages draft in vault
+    preview = ctrl.publish_browser_post(
+        platform="facebook",
+        body="Synthetic KEMPO Showdown test post",
+        media_paths=[str(fake_vid)],
+        schedule_at=future_dt.isoformat(),
+        dry_run=True,
+        confirm=False,
+    )
+    assert preview["status"] == "dry_run_preview"
+    assert preview["requires_confirmation"] is True
+    assert preview["preview"]["media"][0]["kind"] == "video"
+    assert preview["preview"]["schedule"]["fb_time"] == "10:00 AM"
+    assert len(vault.list_drafts(platform="facebook")) == 1
+
+    # Unconfirmed live publish raises PolicyViolationError
+    with pytest.raises(PolicyViolationError):
+        ctrl.publish_browser_post(
+            platform="facebook",
+            body="Unconfirmed live attempt",
+            dry_run=False,
+            confirm=False,
+        )

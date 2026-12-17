@@ -48,6 +48,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_sync.add_argument("--account-id", default="")
     p_sync.add_argument("--limit", type=int, default=25)
 
+    p_pub = sub.add_parser("publish", help="Dry-run-gated live browser post publishing & native scheduling (Facebook & Threads)")
+    p_pub.add_argument("platform", choices=["facebook", "threads"])
+    p_pub.add_argument("--body", default="", help="Post text body")
+    p_pub.add_argument("--body-file", default="", help="Read post text body from a UTF-8 file")
+    p_pub.add_argument("--media", action="append", default=[], help="Local image or video path (repeatable)")
+    p_pub.add_argument("--link", default="", help="Optional URL appended if not already in body")
+    p_pub.add_argument("--target-url", default="", help="Optional composer/Page URL override")
+    p_pub.add_argument("--schedule-at", default="", help="Optional schedule time (ISO-8601 or 'YYYY-MM-DD HH:MM')")
+    p_pub.add_argument("--profile", default="", help="Browser profile directory (e.g. 'Default')")
+    p_pub.add_argument("--account-hint", default="", help="Email/account hint for TWiN's Bridge profile resolution")
+    p_pub.add_argument("--timeout", type=int, default=300, help="Video upload timeout in seconds")
+    p_pub.add_argument("--confirm", action="store_true", help="Execute live publish/schedule (omit for dry-run preview)")
+
     p_imp = sub.add_parser("import", help="Import an offline Meta export ZIP/folder/JSON or WhatsApp TXT")
     p_imp.add_argument("source_path")
     p_imp.add_argument("--platform", default=None)
@@ -99,6 +112,28 @@ def main(argv: list[str] | None = None) -> int:
         if args.mode == "graph_api":
             return _out(MetaGraphClient(vault=vault).sync_graph_account(args.account_id, limit=args.limit))
         return _out(MetaBrowserController(vault=vault).sync_browser_platform(args.platform, limit=args.limit))
+
+    if args.cmd == "publish":
+        from pathlib import Path
+
+        body_text = args.body
+        if args.body_file:
+            body_text = Path(args.body_file).read_text(encoding="utf-8")
+        return _out(
+            MetaBrowserController(vault=vault).publish_browser_post(
+                platform=args.platform,
+                body=body_text,
+                media_paths=args.media or None,
+                link=args.link,
+                target_url=args.target_url,
+                schedule_at=args.schedule_at,
+                upload_timeout_sec=args.timeout,
+                dry_run=not bool(args.confirm),
+                confirm=bool(args.confirm),
+                profile_directory=args.profile or None,
+                account_hint=args.account_hint or None,
+            )
+        )
 
     if args.cmd == "import":
         return _out(import_meta_export(vault, args.source_path, platform_hint=args.platform, account_id=args.account_id))

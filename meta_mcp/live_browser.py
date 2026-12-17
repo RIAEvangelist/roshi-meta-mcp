@@ -12,9 +12,11 @@ Follows Roshi's `roshi-google-web-signin.md` & `mcp-auth-attention.md` standards
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
+import time
 from typing import Any
 
 from . import PLATFORM_META, SERVICE_ID, SERVICE_NAME, SUPPORTED_PLATFORMS
@@ -46,6 +48,83 @@ _PLATFORM_MATCH_PREFIXES: dict[str, list[str]] = {
 }
 
 _LOGIN_URL_HINTS = ("/login", "/accounts/login", "/checkpoint", "/two_step_verification", "/recover")
+
+_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".heif")
+_VIDEO_EXTS = (".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi")
+
+
+def parse_schedule_datetime(value: str, *, min_lead_minutes: int = 20) -> dict[str, Any]:
+    """Parse an ISO-8601 or `YYYY-MM-DD HH:MM` schedule timestamp into local + UTC metadata."""
+    raw = str(value or "").strip()
+    if not raw:
+        raise ValueError("schedule_at cannot be empty.")
+    local_tz = datetime.now().astimezone().tzinfo or timezone.utc
+    iso_candidate = raw.replace("Z", "+00:00")
+    dt: datetime | None = None
+    try:
+        dt = datetime.fromisoformat(iso_candidate)
+    except ValueError:
+        for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d %I:%M %p", "%m/%d/%Y %H:%M", "%m/%d/%Y %I:%M %p"):
+            try:
+                dt = datetime.strptime(raw, fmt)
+                break
+            except ValueError:
+                continue
+    if dt is None:
+        raise ValueError(
+            f"Could not parse schedule_at={value!r}. Use ISO-8601 (e.g. '2026-12-18T10:00:00-06:00') "
+            "or 'YYYY-MM-DD HH:MM'."
+        )
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=local_tz)
+    dt_local = dt.astimezone(local_tz)
+    dt_utc = dt.astimezone(timezone.utc)
+    now_utc = datetime.now(timezone.utc)
+    if dt_utc < now_utc + timedelta(minutes=min_lead_minutes):
+        raise ValueError(
+            f"schedule_at={dt_local.isoformat()} must be at least {min_lead_minutes} minutes in the future "
+            "(Facebook native scheduling requires >= 20 minutes lead time)."
+        )
+    month_abbr = dt_local.strftime("%b")
+    fb_date = f"{month_abbr} {dt_local.day}, {dt_local.year}"
+    hour12 = dt_local.hour % 12 or 12
+    ampm = "AM" if dt_local.hour < 12 else "PM"
+    fb_time = f"{hour12}:{dt_local.minute:02d} {ampm}"
+    return {
+        "iso_local": dt_local.isoformat(),
+        "iso_utc": dt_utc.isoformat(),
+        "unix_ts": int(dt_utc.timestamp()),
+        "fb_date": fb_date,
+        "fb_time": fb_time,
+        "tz_name": dt_local.tzname() or "",
+    }
+
+
+def validate_media_paths(media_paths: list[str] | None) -> list[dict[str, Any]]:
+    """Resolve and validate local photo/video paths before browser upload."""
+    results: list[dict[str, Any]] = []
+    for raw in media_paths or []:
+        s = str(raw or "").strip()
+        if not s:
+            continue
+        p = Path(s).expanduser().resolve()
+        if not p.is_file():
+            raise FileNotFoundError(f"Media file not found: {p}")
+        ext = p.suffix.lower()
+        if ext not in _IMAGE_EXTS + _VIDEO_EXTS:
+            raise ValueError(f"Unsupported media file type {ext!r} for {p.name}")
+        size_mb = round(p.stat().st_size / (1024 * 1024), 2)
+        if size_mb > 4096.0:
+            raise ValueError(f"Media file {p.name} is {size_mb} MB, exceeding 4096 MB limit.")
+        results.append(
+            {
+                "path": str(p),
+                "name": p.name,
+                "kind": "video" if ext in _VIDEO_EXTS else "image",
+                "size_mb": size_mb,
+            }
+        )
+    return results
 
 
 def get_preferred_browser(config_dir: Path | None = None) -> dict[str, Any]:
@@ -511,3 +590,538 @@ class MetaBrowserController:
             "recipient": recipient_or_thread,
             "connection_mode": "twin_bridge",
         }
+
+    # ── Live Browser Post Publishing & Native Scheduling (Facebook & Threads) ──
+
+    def _fill_lexical_editor(self, page: Any, text: str) -> dict[str, Any]:
+        """Fill a React/Lexical contenteditable textbox cleanly while preserving line breaks."""
+        loc = page.locator('div[role="textbox"][contenteditable="true"]').first
+        if loc.count() == 0:
+            return {"ok": False, "error": "textbox_not_found"}
+        loc.click()
+        time.sleep(0.6)
+        res = page.evaluate(
+            """(txt) => {
+                const el = document.querySelector('div[role="textbox"][contenteditable="true"]');
+                if (!el) return { ok: false, reason: 'no_el' };
+                el.focus();
+                try {
+                    const sel = window.getSelection();
+                    const range = document.createRange();
+                    range.selectNodeContents(el);
+                    sel.removeAllRanges();
+                    sel.addRange(range);
+                    document.execCommand('delete', false, null);
+                } catch (_) {}
+                let inserted = false;
+                try {
+                    inserted = document.execCommand('insertText', false, txt);
+                } catch (_) {}
+                const cur = (el.innerText || '').trim();
+                return { ok: cur.length >= Math.min(12, txt.trim().length), inserted, len: cur.length };
+            }""",
+            text,
+        )
+        if not (isinstance(res, dict) and res.get("ok")):
+            loc.fill(text)
+            time.sleep(0.5)
+            cur_len = page.evaluate(
+                """() => {
+                    const el = document.querySelector('div[role="textbox"][contenteditable="true"]');
+                    return el ? (el.innerText || '').trim().length : 0;
+                }"""
+            )
+            return {"ok": bool(cur_len and cur_len >= min(12, len(text.strip()))), "len": cur_len, "method": "fill"}
+        return {"ok": True, "len": res.get("len", 0), "method": "execCommand"}
+
+    def _wait_for_facebook_media_ready(
+        self,
+        page: Any,
+        *,
+        has_video: bool,
+        timeout_sec: int = 300,
+    ) -> dict[str, Any]:
+        """Wait until attached Facebook photo/video finishes uploading and the primary button enables."""
+        deadline = time.time() + max(30, int(timeout_sec))
+        last_state: dict[str, Any] = {}
+        # Give Facebook a few seconds to register the file input change and show upload UI
+        time.sleep(3.0 if has_video else 2.0)
+        while time.time() < deadline:
+            state = page.evaluate(
+                """() => {
+                    const txt = (document.body.innerText || '');
+                    const uploading = /\\b(uploading|processing|preparing video|encoding)\\b|\\b\\d{1,2}%\\b/i.test(txt);
+                    const hasVideoEl = !!document.querySelector('video, [aria-label*="Video options"], [aria-label*="Edit video"], [aria-label*="Remove video"]');
+                    const hasImgEl = !!document.querySelector('[aria-label*="Edit photo"], [aria-label*="Remove photo"], img[src^="blob:"], img[src*="scontent"]');
+                    const postBtn = document.querySelector('[role="button"][aria-label="Post"], [role="button"][aria-label="Schedule"]');
+                    const disabled = postBtn ? (postBtn.getAttribute('aria-disabled') === 'true') : true;
+                    const errMatch = txt.match(/(couldn.?t upload|upload failed|video is too long|unsupported format|something went wrong)/i);
+                    return {
+                        uploading,
+                        hasVideoEl,
+                        hasImgEl,
+                        postBtnFound: !!postBtn,
+                        postBtnDisabled: disabled,
+                        errorText: errMatch ? errMatch[0] : ''
+                    };
+                }"""
+            )
+            if isinstance(state, dict):
+                last_state = state
+                if state.get("errorText"):
+                    return {"ready": False, "reason": "upload_error", "state": state}
+                media_present = state.get("hasVideoEl") if has_video else (state.get("hasImgEl") or state.get("hasVideoEl"))
+                if not state.get("uploading") and not state.get("postBtnDisabled") and (media_present or not has_video):
+                    # Confirm stability for 2 seconds (Facebook occasionally flips from Uploading -> Processing)
+                    time.sleep(2.5)
+                    recheck = page.evaluate(
+                        """() => {
+                            const txt = (document.body.innerText || '');
+                            const uploading = /\\b(uploading|processing|preparing video|encoding)\\b|\\b\\d{1,2}%\\b/i.test(txt);
+                            const postBtn = document.querySelector('[role="button"][aria-label="Post"], [role="button"][aria-label="Schedule"]');
+                            return { uploading, disabled: postBtn ? (postBtn.getAttribute('aria-disabled') === 'true') : true };
+                        }"""
+                    )
+                    if isinstance(recheck, dict) and not recheck.get("uploading") and not recheck.get("disabled"):
+                        return {"ready": True, "state": state}
+            time.sleep(3.0)
+        return {"ready": False, "reason": "timeout", "state": last_state}
+
+    def _drive_facebook_schedule_picker(self, page: Any, sched_info: dict[str, Any]) -> dict[str, Any]:
+        """Configure Facebook's native Professional Dashboard `Scheduling options` dialog."""
+        more_loc = page.locator('[aria-label="More post options"]').first
+        if more_loc.count() == 0:
+            return {"scheduled_configured": False, "reason": "more_post_options_not_found"}
+        more_loc.click()
+        time.sleep(1.5)
+        clicked_menu = page.evaluate(
+            """() => {
+                for (const el of document.querySelectorAll('[role="menuitem"], [role="button"]')) {
+                    if (/^schedule post/i.test((el.innerText || '').trim())) {
+                        el.click();
+                        return true;
+                    }
+                }
+                return false;
+            }"""
+        )
+        if not clicked_menu:
+            return {"scheduled_configured": False, "reason": "schedule_menuitem_not_found"}
+        time.sleep(2.0)
+
+        radio_ok = page.evaluate(
+            """() => {
+                const r = document.querySelector('input[type="radio"][value="SCHEDULE_FOR_LATER"]');
+                if (!r) return false;
+                if (!r.checked) r.click();
+                return true;
+            }"""
+        )
+        if not radio_ok:
+            return {"scheduled_configured": False, "reason": "schedule_radio_not_found"}
+        time.sleep(1.0)
+
+        fb_date = sched_info["fb_date"]
+        fb_time = sched_info["fb_time"]
+
+        def _set_labeled_input(label_word: str, target_val: str) -> dict[str, Any]:
+            # Locate the text input whose nearby label text contains Date or Time
+            idx_info = page.evaluate(
+                """(lbl) => {
+                    const inputs = Array.from(document.querySelectorAll('input[type="text"]'));
+                    for (let i = 0; i < inputs.length; i++) {
+                        const el = inputs[i];
+                        const near = ((el.closest('label')?.innerText || el.parentElement?.innerText || '') + ' ' + (el.getAttribute('aria-label') || '')).toLowerCase();
+                        if (near.includes(lbl)) {
+                            el.focus();
+                            el.select();
+                            return { found: true, index: i, id: el.id || '' };
+                        }
+                    }
+                    return { found: false };
+                }""",
+                label_word.lower(),
+            )
+            if not (isinstance(idx_info, dict) and idx_info.get("found")):
+                return {"ok": False, "reason": f"{label_word}_input_not_found"}
+            selector = f'#{idx_info["id"]}' if idx_info.get("id") else 'input[type="text"]'
+            loc = page.locator(selector).first if idx_info.get("id") else page.locator('input[type="text"]').nth(int(idx_info["index"]))
+            loc.click()
+            time.sleep(0.3)
+            # Clear & set value via React-friendly setter + fill fallback
+            loc.fill(target_val)
+            time.sleep(0.4)
+            page.keyboard.press("Enter")
+            time.sleep(0.4)
+            page.keyboard.press("Tab")
+            time.sleep(0.4)
+            val_now = page.evaluate(
+                """(idx) => {
+                    const inputs = Array.from(document.querySelectorAll('input[type="text"]'));
+                    return inputs[idx] ? inputs[idx].value : '';
+                }""",
+                int(idx_info["index"]),
+            )
+            return {"ok": bool(val_now), "value": val_now}
+
+        date_res = _set_labeled_input("date", fb_date)
+        time_res = _set_labeled_input("time", fb_time)
+        time.sleep(1.0)
+
+        done_clicked = page.evaluate(
+            """() => {
+                const btns = Array.from(document.querySelectorAll('[role="button"][aria-label="Done"], [role="button"]'));
+                for (const b of btns) {
+                    const t = (b.innerText || '').trim();
+                    const a = b.getAttribute('aria-label') || '';
+                    if ((t === 'Done' || a === 'Done') && b.getAttribute('aria-disabled') !== 'true') {
+                        b.click();
+                        return { clicked: true };
+                    }
+                }
+                const errText = (document.body.innerText || '').slice(-600);
+                return { clicked: false, tail: errText };
+            }"""
+        )
+        if not (isinstance(done_clicked, dict) and done_clicked.get("clicked")):
+            return {
+                "scheduled_configured": False,
+                "reason": "done_button_disabled_or_missing",
+                "date_res": date_res,
+                "time_res": time_res,
+                "details": done_clicked,
+            }
+        time.sleep(1.5)
+        return {
+            "scheduled_configured": True,
+            "date_res": date_res,
+            "time_res": time_res,
+        }
+
+    def publish_browser_post(
+        self,
+        *,
+        platform: str,
+        body: str,
+        media_paths: list[str] | None = None,
+        link: str = "",
+        target_url: str = "",
+        schedule_at: str = "",
+        upload_timeout_sec: int = 300,
+        dry_run: bool = True,
+        confirm: bool = False,
+        browser_id: str | None = None,
+        profile_directory: str | None = None,
+        account_hint: str | None = None,
+        activate_tab: bool = False,
+    ) -> dict[str, Any]:
+        """Dry-run-gated live browser post publisher & native scheduler via TWiN's Bridge (Facebook & Threads)."""
+        plat = platform.strip().lower()
+        if plat not in ("facebook", "threads"):
+            raise ValueError(f"Browser publishing currently supports 'facebook' and 'threads', got {platform!r}.")
+        pol = self._policy()
+        pol.assert_mutation_allowed(
+            "publish_meta_post",
+            platform=plat,
+            dry_run=dry_run,
+            confirm=confirm,
+        )
+        full_body = body.strip()
+        if link and link.strip() and link.strip() not in full_body:
+            full_body = f"{full_body}\n\n{link.strip()}" if full_body else link.strip()
+        if not full_body and not media_paths:
+            raise ValueError("Provide post body text, media_paths, or both.")
+
+        validated_media = validate_media_paths(media_paths)
+        clean_media = [m["path"] for m in validated_media]
+        has_video = any(m["kind"] == "video" for m in validated_media)
+        sched_info = parse_schedule_datetime(schedule_at) if str(schedule_at or "").strip() else None
+        if sched_info and plat != "facebook":
+            raise ValueError("Native browser scheduling is currently supported for platform='facebook'.")
+
+        eff_target_url = (
+            target_url.strip()
+            or ("https://www.facebook.com/post/create" if plat == "facebook" else "https://www.threads.com/")
+        )
+
+        if dry_run:
+            draft = self.vault.save_draft(
+                platform=plat,
+                kind="scheduled_post" if sched_info else "post",
+                target_id=eff_target_url,
+                target_label=eff_target_url,
+                body=full_body,
+                media_paths=clean_media,
+                scheduled_for=(sched_info or {}).get("iso_utc", ""),
+                status="previewed",
+                metadata={"mode": "browser", "media": validated_media, "schedule": sched_info},
+            )
+            self.vault.record_audit(
+                action="publish_browser_post",
+                platform=plat,
+                dry_run=True,
+                status="preview",
+                summary=f"Dry-run preview staged for {plat} ({len(full_body)} chars, {len(clean_media)} media)",
+            )
+            return {
+                "status": "dry_run_preview",
+                "requires_confirmation": True,
+                "mode": "browser",
+                "draft_id": draft["draft_id"],
+                "preview": {
+                    "platform": plat,
+                    "target_url": eff_target_url,
+                    "body": full_body,
+                    "char_count": len(full_body),
+                    "media": validated_media,
+                    "schedule": sched_info,
+                },
+                "instruction": "Confirm exact platform, target, text, media, and schedule, then re-call with dry_run=False, confirm=True.",
+            }
+
+        bid, pdir = self._resolve_target(
+            browser_id=browser_id,
+            profile_directory=profile_directory,
+            account_hint=account_hint,
+        )
+        session = ensure_twin_bridge_session(
+            eff_target_url,
+            browser_id=bid,
+            profile_directory=pdir or None,
+            account_hint=account_hint,
+            mcp_id=SERVICE_ID,
+            wait_seconds=18.0,
+            wake_if_closed=True,
+            raise_if_installed=True,
+        )
+        if session is None:
+            raise RuntimeError(f"TWiN's Bridge is not active for {bid} ({pdir or 'Default'}).")
+        client = TwinBridgeClient(
+            mcp_id=SERVICE_ID,
+            session_id=str(session.get("session_id") or ""),
+            browser_id=bid,
+            profile_directory=pdir,
+            account_hint=account_hint or "",
+        )
+        _ctx, page, opened_new = client.open_context_and_page(
+            eff_target_url,
+            match_prefixes=[eff_target_url] if plat == "facebook" else _PLATFORM_MATCH_PREFIXES.get(plat),
+            activate=activate_tab,
+            service_name=f"{SERVICE_NAME} · {PLATFORM_META[plat]['label']}",
+            status_text="Scheduling post…" if sched_info else "Publishing post…",
+        )
+        try:
+            if plat == "facebook":
+                if "/post/create" not in page.url and not target_url:
+                    page.goto(eff_target_url)
+                page.scripting_action(
+                    "wait_selector",
+                    {"selector": 'div[role="textbox"][contenteditable="true"]', "state": "visible", "timeout_ms": 20000},
+                )
+                time.sleep(1.5)
+                if any(hint in page.url.lower() for hint in _LOGIN_URL_HINTS):
+                    return {"status": "needs_user_login", "platform": plat, "current_url": page.url}
+
+                if full_body:
+                    fill_res = self._fill_lexical_editor(page, full_body)
+                    if not fill_res.get("ok"):
+                        return {"status": "composer_fill_failed", "platform": plat, "details": fill_res}
+                    time.sleep(1.0)
+
+                upload_state: dict[str, Any] = {"ready": True}
+                if clean_media:
+                    file_sel = 'input[type="file"][accept*="video"]' if has_video else 'input[type="file"]'
+                    file_loc = page.locator(file_sel).first
+                    if file_loc.count() == 0:
+                        file_loc = page.locator('input[type="file"]').first
+                    if file_loc.count() == 0:
+                        return {"status": "file_input_not_found", "platform": plat}
+                    file_loc.set_input_files(clean_media)
+                    upload_state = self._wait_for_facebook_media_ready(
+                        page,
+                        has_video=has_video,
+                        timeout_sec=upload_timeout_sec,
+                    )
+                    if not upload_state.get("ready"):
+                        return {
+                            "status": "media_upload_incomplete",
+                            "platform": plat,
+                            "media": validated_media,
+                            "upload_state": upload_state,
+                        }
+
+                sched_res: dict[str, Any] | None = None
+                if sched_info:
+                    sched_res = self._drive_facebook_schedule_picker(page, sched_info)
+                    if not sched_res.get("scheduled_configured"):
+                        return {
+                            "status": "filled_awaiting_schedule",
+                            "platform": plat,
+                            "schedule": sched_info,
+                            "details": sched_res,
+                        }
+
+                # Click primary submit button: Schedule (when scheduled) or Post (when immediate)
+                primary_labels = ("Schedule", "Post") if sched_info else ("Post",)
+                submitted_label = ""
+                for lbl in primary_labels:
+                    clicked = page.evaluate(
+                        """(label) => {
+                            const btns = Array.from(document.querySelectorAll('[role="button"][aria-label], button'));
+                            for (const b of btns) {
+                                const a = (b.getAttribute('aria-label') || '').trim();
+                                const t = (b.innerText || '').trim();
+                                if ((a === label || t === label) && b.getAttribute('aria-disabled') !== 'true') {
+                                    b.click();
+                                    return true;
+                                }
+                            }
+                            return false;
+                        }""",
+                        lbl,
+                    )
+                    if clicked:
+                        submitted_label = lbl
+                        break
+
+                if not submitted_label:
+                    return {
+                        "status": "filled_awaiting_submit",
+                        "platform": plat,
+                        "schedule": sched_info,
+                        "message": "Filled the Facebook composer and attached media, but the Post/Schedule button was not enabled.",
+                    }
+
+                # Wait for submission confirmation / redirect away from /post/create
+                confirm_deadline = time.time() + 45.0
+                final_url = page.url
+                confirmed = False
+                while time.time() < confirm_deadline:
+                    time.sleep(2.0)
+                    info = page.scripting_action("page_info") or {}
+                    final_url = str(info.get("url") or page.url)
+                    if "/post/create" not in final_url:
+                        confirmed = True
+                        break
+                    toast = page.evaluate(
+                        """() => {
+                            const txt = (document.body.innerText || '');
+                            return /(your post has been scheduled|post scheduled|your post is now published|shared to your profile|processing your video)/i.test(txt);
+                        }"""
+                    )
+                    if toast:
+                        confirmed = True
+                        break
+
+                post_status = "scheduled" if sched_info else "published"
+                post_rec = self.vault.upsert_post(
+                    platform="facebook",
+                    body=full_body,
+                    post_type="video" if has_video else ("photo" if clean_media else "post"),
+                    author_name=str(session.get("profile_email") or pdir or "Facebook Profile"),
+                    media=validated_media,
+                    permalink=final_url if confirmed and "/post/create" not in final_url else "",
+                    status=post_status,
+                    published_at=(sched_info or {}).get("iso_utc", ""),
+                    source="twin_bridge_browser",
+                )
+                self.vault.record_audit(
+                    action="publish_browser_post",
+                    platform="facebook",
+                    dry_run=False,
+                    status=post_status,
+                    summary=f"{post_status.title()} Facebook post via TWiN's Bridge ({len(full_body)} chars, {len(clean_media)} media)",
+                    details={"post_id": post_rec["post_id"], "schedule": sched_info, "final_url": final_url},
+                )
+                return {
+                    "status": post_status,
+                    "connection_mode": "twin_bridge",
+                    "platform": "facebook",
+                    "submitted_via": submitted_label,
+                    "confirmed": confirmed,
+                    "final_url": final_url,
+                    "post_id": post_rec["post_id"],
+                    "media": validated_media,
+                    "schedule": sched_info,
+                    "schedule_details": sched_res,
+                }
+
+            # Threads live browser publish
+            time.sleep(2.5)
+            if any(hint in page.url.lower() for hint in _LOGIN_URL_HINTS):
+                return {"status": "needs_user_login", "platform": plat, "current_url": page.url}
+            page.evaluate(
+                """() => {
+                    const triggers = Array.from(document.querySelectorAll('[role="button"], a'));
+                    for (const el of triggers) {
+                        const t = ((el.getAttribute('aria-label') || '') + ' ' + (el.innerText || '')).trim();
+                        if (/^(create|new thread|start a thread|post)$/i.test(t) || /what.?s new/i.test(t)) {
+                            el.click();
+                            return true;
+                        }
+                    }
+                    return false;
+                }"""
+            )
+            time.sleep(1.8)
+            fill_res = self._fill_lexical_editor(page, full_body)
+            if not fill_res.get("ok"):
+                return {"status": "composer_not_found", "platform": "threads", "details": fill_res}
+            if clean_media:
+                file_loc = page.locator('input[type="file"]').first
+                if file_loc.count() > 0:
+                    file_loc.set_input_files(clean_media)
+                    time.sleep(5.0 if has_video else 2.5)
+            posted = page.evaluate(
+                """() => {
+                    const btns = Array.from(document.querySelectorAll('[role="dialog"] [role="button"], [role="button"], button'));
+                    for (const b of btns.reverse()) {
+                        const t = (b.innerText || '').trim();
+                        if (t === 'Post' && b.getAttribute('aria-disabled') !== 'true') {
+                            b.click();
+                            return true;
+                        }
+                    }
+                    return false;
+                }"""
+            )
+            if not posted:
+                return {"status": "filled_awaiting_submit", "platform": "threads"}
+            time.sleep(3.0)
+            post_rec = self.vault.upsert_post(
+                platform="threads",
+                body=full_body,
+                post_type="video" if has_video else ("photo" if clean_media else "thread"),
+                author_name=str(session.get("profile_email") or pdir or "Threads Profile"),
+                media=validated_media,
+                status="published",
+                source="twin_bridge_browser",
+            )
+            self.vault.record_audit(
+                action="publish_browser_post",
+                platform="threads",
+                dry_run=False,
+                status="published",
+                summary=f"Published Threads post via TWiN's Bridge ({len(full_body)} chars, {len(clean_media)} media)",
+            )
+            return {
+                "status": "published",
+                "connection_mode": "twin_bridge",
+                "platform": "threads",
+                "post_id": post_rec["post_id"],
+                "media": validated_media,
+            }
+        finally:
+            try:
+                page.evaluate("() => { window.onbeforeunload = null; }")
+            except Exception:
+                pass
+            try:
+                page.clear_indicator()
+            except Exception:
+                pass
+            if opened_new:
+                try:
+                    page.close()
+                except Exception:
+                    pass
