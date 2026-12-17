@@ -6,7 +6,7 @@
       "name": "roshi-meta-mcp",
       "source": ".",
       "description": "100% local unified Meta Suite MCP for Facebook, Messenger, Instagram, Threads, WhatsApp Web & Business Suite.",
-      "version": "0.1.0"
+      "version": "0.1.1"
     }
   ]
 }

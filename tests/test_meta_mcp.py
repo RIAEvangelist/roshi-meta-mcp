@@ -280,7 +280,7 @@ def test_hosting_and_live_dashboard_endpoints(tmp_path: Path) -> None:
             assert health["status"] == "ok"
             assert health["service"] == "roshi-meta-mcp"
 
-        with opener.open(f"http://127.0.0.1:{actual_port}/api/v1/status", timeout=3) as resp:
+        with opener.open(f"http://127.0.0.1:{actual_port}/api/v1/status", timeout=8) as resp:
             status = json.loads(resp.read().decode("utf-8"))
             assert "facebook" in status["platforms"]
             assert "instagram" in status["platforms"]

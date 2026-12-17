@@ -1,7 +1,7 @@
 {
   "name": "roshi-meta-mcp",
   "displayName": "Roshi's Meta MCP",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "100% local unified Meta Suite MCP (Facebook, Messenger, Instagram, Threads, WhatsApp Web & Meta Business Suite) with TWiN's Bridge live sessions, DPAPI-encrypted Graph/Threads/WhatsApp APIs, offline export importer, SHA-256 FTS5 vault, and dry-run-safe Studio dashboard.",
   "author": {
     "name": "RIAEvangelist (Roshi)",

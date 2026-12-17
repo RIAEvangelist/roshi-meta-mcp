@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.RIAEvangelist/roshi-meta-mcp",
   "description": "Local-first unified Meta Suite MCP (Facebook, Messenger, Instagram, Threads, WhatsApp Web & Business Suite) with FTS5 vault, Graph API & TWiN's Bridge.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "repository": {
     "url": "https://github.com/RIAEvangelist/roshi-meta-mcp",
     "source": "github"
@@ -11,7 +11,7 @@
     {
       "registryType": "pypi",
       "identifier": "roshi-meta-mcp",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "transport": {
         "type": "stdio"
       }
