@@ -594,12 +594,13 @@ class MetaBrowserController:
     # ── Live Browser Post Publishing & Native Scheduling (Facebook & Threads) ──
 
     def _fill_lexical_editor(self, page: Any, text: str) -> dict[str, Any]:
-        """Fill a React/Lexical contenteditable textbox cleanly while preserving line breaks."""
+        """Fill a React/Lexical contenteditable textbox cleanly while preserving paragraph line breaks."""
         loc = page.locator('div[role="textbox"][contenteditable="true"]').first
         if loc.count() == 0:
             return {"ok": False, "error": "textbox_not_found"}
         loc.click()
         time.sleep(0.6)
+        # 1. Preferred: synthetic ClipboardEvent('paste') — Lexical's native paste handler converts `\n` into proper paragraphs
         res = page.evaluate(
             """(txt) => {
                 const el = document.querySelector('div[role="textbox"][contenteditable="true"]');
@@ -613,26 +614,67 @@ class MetaBrowserController:
                     sel.addRange(range);
                     document.execCommand('delete', false, null);
                 } catch (_) {}
-                let inserted = false;
                 try {
-                    inserted = document.execCommand('insertText', false, txt);
+                    const dt = new DataTransfer();
+                    dt.setData('text/plain', txt);
+                    const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+                    el.dispatchEvent(ev);
                 } catch (_) {}
                 const cur = (el.innerText || '').trim();
-                return { ok: cur.length >= Math.min(12, txt.trim().length), inserted, len: cur.length };
+                const hasBreaks = !txt.includes('\\n') || cur.includes('\\n') || el.querySelectorAll('p, div, br').length >= 2;
+                return { ok: cur.length >= Math.min(12, txt.trim().length), hasBreaks, len: cur.length };
             }""",
             text,
         )
-        if not (isinstance(res, dict) and res.get("ok")):
-            loc.fill(text)
-            time.sleep(0.5)
-            cur_len = page.evaluate(
-                """() => {
-                    const el = document.querySelector('div[role="textbox"][contenteditable="true"]');
-                    return el ? (el.innerText || '').trim().length : 0;
-                }"""
-            )
-            return {"ok": bool(cur_len and cur_len >= min(12, len(text.strip()))), "len": cur_len, "method": "fill"}
-        return {"ok": True, "len": res.get("len", 0), "method": "execCommand"}
+        if isinstance(res, dict) and res.get("ok") and res.get("hasBreaks"):
+            return {"ok": True, "len": res.get("len", 0), "method": "paste_event"}
+
+        # 2. Fallback: insert line-by-line with real Enter keystrokes so paragraphs stay crisp
+        lines = text.splitlines()
+        page.evaluate(
+            """() => {
+                const el = document.querySelector('div[role="textbox"][contenteditable="true"]');
+                if (!el) return;
+                el.focus();
+                const sel = window.getSelection();
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                sel.removeAllRanges();
+                sel.addRange(range);
+                document.execCommand('delete', false, null);
+            }"""
+        )
+        for idx, line in enumerate(lines):
+            if line:
+                page.evaluate(
+                    """(ln) => {
+                        const el = document.querySelector('div[role="textbox"][contenteditable="true"]');
+                        if (el) { el.focus(); document.execCommand('insertText', false, ln); }
+                    }""",
+                    line,
+                )
+            if idx < len(lines) - 1:
+                page.keyboard.press("Enter")
+        time.sleep(0.5)
+        cur_len = page.evaluate(
+            """() => {
+                const el = document.querySelector('div[role="textbox"][contenteditable="true"]');
+                return el ? (el.innerText || '').trim().length : 0;
+            }"""
+        )
+        if cur_len and cur_len >= min(12, len(text.strip())):
+            return {"ok": True, "len": cur_len, "method": "line_by_line"}
+
+        # 3. Final fallback: plain fill
+        loc.fill(text)
+        time.sleep(0.5)
+        cur_len = page.evaluate(
+            """() => {
+                const el = document.querySelector('div[role="textbox"][contenteditable="true"]');
+                return el ? (el.innerText || '').trim().length : 0;
+            }"""
+        )
+        return {"ok": bool(cur_len and cur_len >= min(12, len(text.strip()))), "len": cur_len, "method": "fill"}
 
     def _wait_for_facebook_media_ready(
         self,
@@ -1002,8 +1044,8 @@ class MetaBrowserController:
                         }
 
                 # Click primary submit button via real pointer click (`locator.click()`):
-                # When scheduled, Facebook changes the primary blue button label to `Schedule` (or keeps `Post` in some variants).
-                primary_labels = ("Schedule", "Post") if sched_info else ("Post",)
+                # When scheduled, Facebook changes the primary blue button label to `Schedule post` (or `Schedule reel` / `Schedule`).
+                primary_labels = ("Schedule post", "Schedule reel", "Schedule", "Post") if sched_info else ("Post",)
                 submitted_label = ""
                 for lbl in primary_labels:
                     tagged = page.evaluate(
@@ -1162,14 +1204,10 @@ class MetaBrowserController:
             }
         finally:
             try:
-                page.evaluate("() => { window.onbeforeunload = null; }")
-            except Exception:
-                pass
-            try:
                 page.clear_indicator()
             except Exception:
                 pass
-            if opened_new:
+            if opened_new and locals().get("confirmed", False):
                 try:
                     page.close()
                 except Exception:
