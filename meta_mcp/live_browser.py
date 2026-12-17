@@ -601,48 +601,32 @@ class MetaBrowserController:
         loc.click()
         time.sleep(0.6)
         # 1. Preferred: synthetic ClipboardEvent('paste') — Lexical's native paste handler converts `\n` into proper paragraphs
-        res = page.evaluate(
+        page.evaluate(
             """(txt) => {
                 const el = document.querySelector('div[role="textbox"][contenteditable="true"]');
-                if (!el) return { ok: false, reason: 'no_el' };
+                if (!el) return;
                 el.focus();
-                try {
-                    const sel = window.getSelection();
-                    const range = document.createRange();
-                    range.selectNodeContents(el);
-                    sel.removeAllRanges();
-                    sel.addRange(range);
-                    document.execCommand('delete', false, null);
-                } catch (_) {}
                 try {
                     const dt = new DataTransfer();
                     dt.setData('text/plain', txt);
                     const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
                     el.dispatchEvent(ev);
                 } catch (_) {}
-                const cur = (el.innerText || '').trim();
-                const hasBreaks = !txt.includes('\\n') || cur.includes('\\n') || el.querySelectorAll('p, div, br').length >= 2;
-                return { ok: cur.length >= Math.min(12, txt.trim().length), hasBreaks, len: cur.length };
             }""",
             text,
         )
-        if isinstance(res, dict) and res.get("ok"):
-            if res.get("hasBreaks"):
-                return {"ok": True, "len": res.get("len", 0), "method": "paste_event"}
-            # Clear completely via real Ctrl+A + Backspace before attempting line-by-line fallback
-            loc.click()
-            page.keyboard.press("Control+a")
-            time.sleep(0.15)
-            page.keyboard.press("Backspace")
-            time.sleep(0.25)
+        time.sleep(0.6)
+        cur_len = page.evaluate(
+            """() => {
+                const el = document.querySelector('div[role="textbox"][contenteditable="true"]');
+                return el ? (el.innerText || '').trim().length : 0;
+            }"""
+        )
+        if cur_len and int(cur_len) >= min(12, len(text.strip())):
+            return {"ok": True, "len": int(cur_len), "method": "paste_event"}
 
-        # 2. Fallback: insert line-by-line with real Enter keystrokes so paragraphs stay crisp
+        # 2. Fallback: insert line-by-line with real Enter keystrokes (only runs if paste inserted nothing)
         lines = text.splitlines()
-        loc.click()
-        page.keyboard.press("Control+a")
-        time.sleep(0.15)
-        page.keyboard.press("Backspace")
-        time.sleep(0.25)
         for idx, line in enumerate(lines):
             if line:
                 page.evaluate(
@@ -661,8 +645,8 @@ class MetaBrowserController:
                 return el ? (el.innerText || '').trim().length : 0;
             }"""
         )
-        if cur_len and cur_len >= min(12, len(text.strip())):
-            return {"ok": True, "len": cur_len, "method": "line_by_line"}
+        if cur_len and int(cur_len) >= min(12, len(text.strip())):
+            return {"ok": True, "len": int(cur_len), "method": "line_by_line"}
 
         # 3. Final fallback: plain fill
         loc.fill(text)
@@ -673,7 +657,7 @@ class MetaBrowserController:
                 return el ? (el.innerText || '').trim().length : 0;
             }"""
         )
-        return {"ok": bool(cur_len and cur_len >= min(12, len(text.strip()))), "len": cur_len, "method": "fill"}
+        return {"ok": bool(cur_len and int(cur_len) >= min(12, len(text.strip()))), "len": int(cur_len or 0), "method": "fill"}
 
     def _wait_for_facebook_media_ready(
         self,
