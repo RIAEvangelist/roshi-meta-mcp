@@ -622,6 +622,8 @@ class MetaBrowserController:
             return False
         lines = stripped.split("\n")
         nonempty_lines = [ln for ln in lines if ln.strip()]
+        if not nonempty_lines:
+            return False
         expected_nonempty_chars = sum(len(ln.strip()) for ln in nonempty_lines)
         min_chars = min(expected_nonempty_chars, max(1, int(expected_nonempty_chars * 0.8)))
         requires_newlines = len(nonempty_lines) >= 2
@@ -730,9 +732,11 @@ class MetaBrowserController:
 
     def _fill_lexical_editor(self, page: Any, text: str) -> dict[str, Any]:
         """Fill a React/Lexical contenteditable textbox cleanly while preserving paragraph line breaks."""
-        loc = page.locator('div[role="textbox"][contenteditable="true"]').first
-        if loc.count() == 0:
+        base_loc = page.locator('div[role="textbox"][contenteditable="true"]').first
+        if base_loc.count() == 0:
             return {"ok": False, "error": "textbox_not_found"}
+        dialog_loc = page.locator('[role="dialog"] div[role="textbox"][contenteditable="true"]').first
+        loc = dialog_loc if dialog_loc.count() > 0 else base_loc
 
         normalized = self._normalize_composer_text(text)
         lines = normalized.strip("\n").split("\n") if normalized.strip() else []

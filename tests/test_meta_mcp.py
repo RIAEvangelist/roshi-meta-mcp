@@ -367,6 +367,15 @@ def test_lexical_editor_newline_preservation_and_fallbacks(monkeypatch: pytest.M
     assert "<p>• Item A &lt;alpha&gt;</p>" in pasted_html
     assert "<p>• Item B &amp; beta</p>" in pasted_html
 
+    # Whitespace-only input must fail validation cleanly
+    assert (
+        MetaBrowserController._is_lexical_fill_valid(
+            {"found": True, "inner_text": "   \n  ", "inner_len": 0},
+            "   \n  ",
+        )
+        is False
+    )
+
     # Flattened single-line output must fail validation (even when length > 12)
     collapsed_single_line = " ".join(ln.strip() for ln in sample_post.splitlines() if ln.strip())
     assert MetaBrowserController._is_lexical_fill_valid(len(collapsed_single_line), sample_post) is False
