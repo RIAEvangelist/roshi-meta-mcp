@@ -13,6 +13,7 @@ Follows Roshi's `roshi-google-web-signin.md` & `mcp-auth-attention.md` standards
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import html
 import json
 import os
 from pathlib import Path
@@ -594,71 +595,230 @@ class MetaBrowserController:
 
     # ── Live Browser Post Publishing & Native Scheduling (Facebook & Threads) ──
 
+    @staticmethod
+    def _normalize_composer_text(text: str) -> str:
+        return str(text or "").replace("\r\n", "\n").replace("\r", "\n")
+
+    @staticmethod
+    def _build_lexical_paste_html(text: str) -> str:
+        """Build clean HTML paragraphs (`<p>` / `<p><br></p>`) so Lexical preserves blank lines and bullets."""
+        normalized = MetaBrowserController._normalize_composer_text(text).strip("\n")
+        if not normalized:
+            return ""
+        parts: list[str] = []
+        for line in normalized.split("\n"):
+            if line:
+                parts.append(f"<p>{html.escape(line)}</p>")
+            else:
+                parts.append("<p><br></p>")
+        return "".join(parts)
+
+    @staticmethod
+    def _is_lexical_fill_valid(snapshot: dict[str, Any] | int | None, expected_text: str) -> bool:
+        """Verify both text completeness AND preserved line/paragraph breaks in a Lexical editor."""
+        norm = MetaBrowserController._normalize_composer_text(expected_text)
+        stripped = norm.strip("\n")
+        if not stripped:
+            return False
+        lines = stripped.split("\n")
+        nonempty_lines = [ln for ln in lines if ln.strip()]
+        expected_nonempty_chars = sum(len(ln.strip()) for ln in nonempty_lines)
+        min_chars = min(expected_nonempty_chars, max(1, int(expected_nonempty_chars * 0.8)))
+        requires_newlines = len(nonempty_lines) >= 2
+        has_blank_lines = "\n\n" in stripped
+
+        if isinstance(snapshot, (int, float)):
+            if requires_newlines:
+                return False
+            return int(snapshot) >= min(12, min_chars)
+
+        if not isinstance(snapshot, dict) or snapshot.get("found") is False:
+            return False
+
+        inner_text = MetaBrowserController._normalize_composer_text(str(snapshot.get("inner_text") or ""))
+        obs_nonempty_chars = snapshot.get("nonempty_chars")
+        if obs_nonempty_chars is None:
+            obs_nonempty_chars = sum(len(ln.strip()) for ln in inner_text.split("\n") if ln.strip())
+            if not obs_nonempty_chars and snapshot.get("inner_len"):
+                obs_nonempty_chars = int(snapshot["inner_len"])
+        if int(obs_nonempty_chars or 0) < min_chars:
+            return False
+
+        if not requires_newlines:
+            return True
+
+        obs_lines = [ln for ln in inner_text.split("\n") if ln.strip()]
+        obs_nonempty_lines = int(snapshot.get("nonempty_lines") or len(obs_lines))
+        obs_newlines = int(snapshot.get("newline_count") if snapshot.get("newline_count") is not None else inner_text.count("\n"))
+        obs_blocks = int(snapshot.get("block_count") or 0)
+
+        if obs_nonempty_lines < len(nonempty_lines) or obs_newlines < (len(nonempty_lines) - 1):
+            return False
+        if has_blank_lines and ("\n\n" not in inner_text) and obs_blocks < len(lines):
+            return False
+        return True
+
+    _FIND_EDITOR_JS = """() => {
+        const all = Array.from(document.querySelectorAll('div[role="textbox"][contenteditable="true"]'));
+        const inDialog = all.find(el => {
+            if (!el.closest('[role="dialog"]')) return false;
+            const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+            return !r || (r.width > 0 && r.height > 0);
+        });
+        if (inDialog) return inDialog;
+        return all.find(el => {
+            const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+            return r && r.width > 0 && r.height > 0;
+        }) || all[0] || null;
+    }"""
+
+    def _read_lexical_snapshot(self, page: Any) -> dict[str, Any]:
+        res = page.evaluate(
+            f"""() => {{
+                const el = ({self._FIND_EDITOR_JS})();
+                if (!el) return {{ found: false }};
+                const inner = (el.innerText || '').replace(/\\r\\n/g, '\\n').replace(/\\r/g, '\\n');
+                const lines = inner.split('\\n').map(s => s.trim()).filter(Boolean);
+                const nonemptyChars = lines.reduce((acc, s) => acc + s.length, 0);
+                return {{
+                    found: true,
+                    inner_text: inner,
+                    inner_len: inner.trim().length,
+                    nonempty_chars: nonemptyChars,
+                    newline_count: (inner.match(/\\n/g) || []).length,
+                    nonempty_lines: lines.length,
+                    block_count: el.querySelectorAll('p, div').length,
+                }};
+            }}"""
+        )
+        return res if isinstance(res, dict) else {"found": False}
+
+    def _clear_lexical_editor(self, page: Any) -> None:
+        """Select and clear all editor text via native editing commands so Lexical reconciles cleanly."""
+        cleared = page.evaluate(
+            f"""() => {{
+                const el = ({self._FIND_EDITOR_JS})();
+                if (!el) return 0;
+                el.focus();
+                try {{
+                    const r = document.createRange();
+                    r.selectNodeContents(el);
+                    const s = window.getSelection();
+                    if (s) {{ s.removeAllRanges(); s.addRange(r); }}
+                    document.execCommand('selectAll', false, null);
+                    document.execCommand('delete', false, null);
+                }} catch (_) {{}}
+                return (el.innerText || '').trim().length;
+            }}"""
+        )
+        if cleared:
+            try:
+                page.keyboard.press("Backspace")
+            except Exception:
+                pass
+        time.sleep(0.15)
+
+    @staticmethod
+    def _fill_success_result(snap: dict[str, Any], method: str) -> dict[str, Any]:
+        return {
+            "ok": True,
+            "len": int(snap.get("inner_len") or 0),
+            "newline_count": int(snap.get("newline_count") or 0),
+            "nonempty_lines": int(snap.get("nonempty_lines") or 0),
+            "method": method,
+        }
+
     def _fill_lexical_editor(self, page: Any, text: str) -> dict[str, Any]:
         """Fill a React/Lexical contenteditable textbox cleanly while preserving paragraph line breaks."""
         loc = page.locator('div[role="textbox"][contenteditable="true"]').first
         if loc.count() == 0:
             return {"ok": False, "error": "textbox_not_found"}
+
+        normalized = self._normalize_composer_text(text)
+        lines = normalized.strip("\n").split("\n") if normalized.strip() else []
+        requires_newlines = len([ln for ln in lines if ln.strip()]) >= 2
+        html_payload = self._build_lexical_paste_html(normalized)
+
         loc.click()
-        time.sleep(0.6)
-        # 1. Preferred: synthetic ClipboardEvent('paste') — Lexical's native paste handler converts `\n` into proper paragraphs
-        page.evaluate(
-            """(txt) => {
-                const el = document.querySelector('div[role="textbox"][contenteditable="true"]');
-                if (!el) return;
-                el.focus();
-                try {
-                    const dt = new DataTransfer();
-                    dt.setData('text/plain', txt);
-                    const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
-                    el.dispatchEvent(ev);
-                } catch (_) {}
-            }""",
-            text,
-        )
-        time.sleep(0.6)
-        cur_len = page.evaluate(
-            """() => {
-                const el = document.querySelector('div[role="textbox"][contenteditable="true"]');
-                return el ? (el.innerText || '').trim().length : 0;
-            }"""
-        )
-        if cur_len and int(cur_len) >= min(12, len(text.strip())):
-            return {"ok": True, "len": int(cur_len), "method": "paste_event"}
+        time.sleep(0.4)
 
-        # 2. Fallback: insert line-by-line with real Enter keystrokes (only runs if paste inserted nothing)
-        lines = text.splitlines()
-        for idx, line in enumerate(lines):
-            if line:
-                page.evaluate(
-                    """(ln) => {
-                        const el = document.querySelector('div[role="textbox"][contenteditable="true"]');
-                        if (el) { el.focus(); document.execCommand('insertText', false, ln); }
-                    }""",
-                    line,
-                )
-            if idx < len(lines) - 1:
-                page.keyboard.press("Enter")
-        time.sleep(0.5)
-        cur_len = page.evaluate(
-            """() => {
-                const el = document.querySelector('div[role="textbox"][contenteditable="true"]');
-                return el ? (el.innerText || '').trim().length : 0;
-            }"""
-        )
-        if cur_len and int(cur_len) >= min(12, len(text.strip())):
-            return {"ok": True, "len": int(cur_len), "method": "line_by_line"}
+        def _try_paste() -> None:
+            page.evaluate(
+                f"""(payload) => {{
+                    const el = ({self._FIND_EDITOR_JS})();
+                    if (!el) return;
+                    el.focus();
+                    try {{
+                        const dt = new DataTransfer();
+                        if (payload.html) dt.setData('text/html', payload.html);
+                        dt.setData('text/plain', payload.text);
+                        const ev = new ClipboardEvent('paste', {{ clipboardData: dt, bubbles: true, cancelable: true }});
+                        el.dispatchEvent(ev);
+                    }} catch (_) {{}}
+                }}""",
+                {"text": normalized, "html": html_payload},
+            )
 
-        # 3. Final fallback: plain fill
-        loc.fill(text)
-        time.sleep(0.5)
-        cur_len = page.evaluate(
-            """() => {
-                const el = document.querySelector('div[role="textbox"][contenteditable="true"]');
-                return el ? (el.innerText || '').trim().length : 0;
-            }"""
-        )
-        return {"ok": bool(cur_len and int(cur_len) >= min(12, len(text.strip()))), "len": int(cur_len or 0), "method": "fill"}
+        def _try_line_by_line() -> None:
+            loc.click()
+            time.sleep(0.2)
+            for idx, line in enumerate(lines):
+                if line:
+                    page.evaluate(
+                        f"""(ln) => {{
+                            const el = ({self._FIND_EDITOR_JS})();
+                            if (el) {{ el.focus(); document.execCommand('insertText', false, ln); }}
+                        }}""",
+                        line,
+                    )
+                if idx < len(lines) - 1:
+                    page.keyboard.press("Enter")
+                    time.sleep(0.04)
+
+        def _try_insert_paragraph() -> None:
+            loc.click()
+            time.sleep(0.2)
+            page.evaluate(
+                f"""(lineList) => {{
+                    const el = ({self._FIND_EDITOR_JS})();
+                    if (!el) return;
+                    el.focus();
+                    for (let i = 0; i < lineList.length; i++) {{
+                        const ln = lineList[i];
+                        if (ln) document.execCommand('insertText', false, ln);
+                        if (i < lineList.length - 1) document.execCommand('insertParagraph', false, null);
+                    }}
+                }}""",
+                lines,
+            )
+
+        strategies: list[tuple[str, Any]] = [
+            ("paste_event", _try_paste),
+            ("line_by_line", _try_line_by_line),
+            ("insert_paragraph", _try_insert_paragraph),
+        ]
+        if not requires_newlines:
+            strategies.append(("fill", lambda: loc.fill(normalized)))
+
+        snap: dict[str, Any] = {}
+        for attempt_idx, (method, run_fn) in enumerate(strategies):
+            if attempt_idx > 0 and snap.get("inner_len"):
+                self._clear_lexical_editor(page)
+            run_fn()
+            time.sleep(0.5)
+            snap = self._read_lexical_snapshot(page)
+            if self._is_lexical_fill_valid(snap, normalized):
+                return self._fill_success_result(snap, method)
+
+        obs_chars = int(snap.get("nonempty_chars") or snap.get("inner_len") or 0)
+        return {
+            "ok": False,
+            "error": "newlines_not_preserved" if (requires_newlines and obs_chars > 0) else "composer_fill_incomplete",
+            "len": int(snap.get("inner_len") or 0),
+            "newline_count": int(snap.get("newline_count") or 0),
+            "nonempty_lines": int(snap.get("nonempty_lines") or 0),
+            "expected_nonempty_lines": len([ln for ln in lines if ln.strip()]),
+        }
 
     def _wait_for_facebook_media_ready(
         self,

@@ -345,3 +345,189 @@ def test_browser_publish_dry_run_and_schedule_validation(tmp_path: Path) -> None
             dry_run=False,
             confirm=False,
         )
+
+
+def test_lexical_editor_newline_preservation_and_fallbacks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify multiline formatting (paragraphs & bullets) cannot silently flatten into one line."""
+    import meta_mcp.live_browser as lb_mod
+    from meta_mcp.twin_bridge_client import TwinBridgeKeyboard
+
+    monkeypatch.setattr(lb_mod.time, "sleep", lambda _s: None)
+
+    sample_post = (
+        "Synthetic Showdown (Ep 1)\n\n"
+        "Watch the breakdown: https://example.test/ep1\n\n"
+        "Scorecard & highlights:\n"
+        "• Item A <alpha>\n"
+        "• Item B & beta"
+    )
+
+    pasted_html = MetaBrowserController._build_lexical_paste_html(sample_post)
+    assert "<p>Synthetic Showdown (Ep 1)</p><p><br></p>" in pasted_html
+    assert "<p>• Item A &lt;alpha&gt;</p>" in pasted_html
+    assert "<p>• Item B &amp; beta</p>" in pasted_html
+
+    # Flattened single-line output must fail validation (even when length > 12)
+    collapsed_single_line = " ".join(ln.strip() for ln in sample_post.splitlines() if ln.strip())
+    assert MetaBrowserController._is_lexical_fill_valid(len(collapsed_single_line), sample_post) is False
+    assert (
+        MetaBrowserController._is_lexical_fill_valid(
+            {
+                "found": True,
+                "inner_text": collapsed_single_line,
+                "inner_len": len(collapsed_single_line),
+                "nonempty_chars": sum(len(ln.strip()) for ln in sample_post.splitlines() if ln.strip()),
+                "newline_count": 0,
+                "nonempty_lines": 1,
+                "block_count": 1,
+            },
+            sample_post,
+        )
+        is False
+    )
+
+    # Blank-line collapse without <p><br></p> block nodes must also be rejected
+    no_blank_lines = "\n".join(ln for ln in sample_post.splitlines() if ln.strip())
+    assert (
+        MetaBrowserController._is_lexical_fill_valid(
+            {
+                "found": True,
+                "inner_text": no_blank_lines,
+                "inner_len": len(no_blank_lines),
+                "nonempty_lines": 5,
+                "newline_count": 4,
+                "block_count": 5,
+            },
+            sample_post,
+        )
+        is False
+    )
+
+    class _FakeLocator:
+        def __init__(self, page: "_FakePage") -> None:
+            self._page = page
+
+        @property
+        def first(self) -> "_FakeLocator":
+            return self
+
+        def count(self) -> int:
+            return 1
+
+        def click(self) -> None:
+            return None
+
+        def fill(self, value: str) -> None:
+            self._page.buf = value
+            self._page.blocks = 1
+
+    class _FakeKeyboard:
+        def __init__(self, page: "_FakePage") -> None:
+            self._page = page
+
+        def press(self, key: str) -> None:
+            if key == "Enter" and self._page.enter_works:
+                self._page.buf += "\n"
+                self._page.blocks += 1
+
+    class _FakePage:
+        def __init__(self, *, paste_flattens: bool, enter_works: bool = True, paragraph_works: bool = True) -> None:
+            self.paste_flattens = paste_flattens
+            self.enter_works = enter_works
+            self.paragraph_works = paragraph_works
+            self.buf = ""
+            self.blocks = 0
+            self.keyboard = _FakeKeyboard(self)
+
+        def locator(self, _selector: str) -> _FakeLocator:
+            return _FakeLocator(self)
+
+        def evaluate(self, script: str, arg: object = None) -> object:
+            if "document.execCommand('delete'" in script:
+                self.buf = ""
+                self.blocks = 0
+                return 0
+            if "ClipboardEvent('paste'" in script:
+                txt = str((arg or {}).get("text") or "")  # type: ignore[union-attr]
+                if self.paste_flattens:
+                    # Simulate Facebook stripping newlines into spaces on paste
+                    self.buf = " ".join(ln.strip() for ln in txt.splitlines() if ln.strip())
+                    self.blocks = 1
+                else:
+                    self.buf = txt
+                    self.blocks = len(txt.strip("\n").split("\n"))
+                return None
+            if "document.execCommand('insertParagraph'" in script:
+                line_list = list(arg or [])  # type: ignore[arg-type]
+                for idx, ln in enumerate(line_list):
+                    self.buf += str(ln)
+                    if idx < len(line_list) - 1:
+                        if self.paragraph_works:
+                            self.buf += "\n"
+                        else:
+                            self.buf += " "
+                self.blocks = len(line_list) if self.paragraph_works else 1
+                return None
+            if "document.execCommand('insertText'" in script:
+                self.buf += str(arg or "")
+                return None
+            # Snapshot evaluation
+            lines = [s.strip() for s in self.buf.split("\n") if s.strip()]
+            return {
+                "found": True,
+                "inner_text": self.buf,
+                "inner_len": len(self.buf.strip()),
+                "nonempty_chars": sum(len(s) for s in lines),
+                "newline_count": self.buf.count("\n"),
+                "nonempty_lines": len(lines),
+                "block_count": max(self.blocks, len(self.buf.split("\n"))),
+            }
+
+    ctrl = MetaBrowserController()
+
+    # 1. Paste preserves newlines cleanly -> returns paste_event
+    page_paste_ok = _FakePage(paste_flattens=False)
+    res_paste = ctrl._fill_lexical_editor(page_paste_ok, sample_post)
+    assert res_paste["ok"] is True
+    assert res_paste["method"] == "paste_event"
+    assert page_paste_ok.buf == sample_post
+
+    # 2. Paste strips newlines -> must clear flattened buffer and fall back cleanly to line_by_line (no duplicate text!)
+    page_paste_bad = _FakePage(paste_flattens=True, enter_works=True)
+    res_lines = ctrl._fill_lexical_editor(page_paste_bad, sample_post)
+    assert res_lines["ok"] is True
+    assert res_lines["method"] == "line_by_line"
+    assert page_paste_bad.buf == sample_post
+    assert page_paste_bad.buf.count("Synthetic Showdown") == 1
+
+    # 3. Both paste & Enter fail -> clear and fall back to insert_paragraph
+    page_para = _FakePage(paste_flattens=True, enter_works=False, paragraph_works=True)
+    res_para = ctrl._fill_lexical_editor(page_para, sample_post)
+    assert res_para["ok"] is True
+    assert res_para["method"] == "insert_paragraph"
+    assert page_para.buf == sample_post
+
+    # 4. If all strategies fail to preserve newlines, refuse cleanly instead of corrupting the post
+    page_broken = _FakePage(paste_flattens=True, enter_works=False, paragraph_works=False)
+    res_broken = ctrl._fill_lexical_editor(page_broken, sample_post)
+    assert res_broken["ok"] is False
+    assert res_broken["error"] == "newlines_not_preserved"
+
+    # 5. Verify TwinBridgeKeyboard.press("Enter") includes code="Enter" and text="\r" on CDP keyDown
+    dispatched: list[tuple[str, dict[str, object]]] = []
+
+    class _StubClient:
+        def dispatch(self, action: str, params: dict[str, object]) -> dict[str, object]:
+            dispatched.append((action, params))
+            return {}
+
+    class _StubBridgePage:
+        _debugger_attached = True
+        tab_id = 42
+        client = _StubClient()
+
+    TwinBridgeKeyboard(_StubBridgePage()).press("Enter")  # type: ignore[arg-type]
+    assert len(dispatched) == 2
+    assert dispatched[0][1]["params"]["code"] == "Enter"  # type: ignore[index]
+    assert dispatched[0][1]["params"]["text"] == "\r"  # type: ignore[index]
+    assert dispatched[1][1]["params"]["code"] == "Enter"  # type: ignore[index]

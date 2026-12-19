@@ -581,12 +581,21 @@ class TwinBridgeKeyboard:
         # fall back cleanly to CDP Input.dispatchKeyEvent when attached or needed.
         if self._page._debugger_attached or key_str not in ("Enter", "Escape", "Tab"):
             vk = {"Enter": 13, "Escape": 27, "Tab": 9, "Backspace": 8}.get(key_str, 0)
+            code = key_str if key_str in ("Enter", "Escape", "Tab", "Backspace") else ""
+            down_params: dict[str, Any] = {"type": "keyDown", "key": key_str, "windowsVirtualKeyCode": vk}
+            up_params: dict[str, Any] = {"type": "keyUp", "key": key_str, "windowsVirtualKeyCode": vk}
+            if code:
+                down_params["code"] = code
+                up_params["code"] = code
+            if key_str == "Enter":
+                down_params["text"] = "\r"
+                down_params["unmodifiedText"] = "\r"
             self._page.client.dispatch(
                 "cdp.command",
                 {
                     "tabId": self._page.tab_id,
                     "method": "Input.dispatchKeyEvent",
-                    "params": {"type": "keyDown", "key": key_str, "windowsVirtualKeyCode": vk},
+                    "params": down_params,
                 },
             )
             self._page.client.dispatch(
@@ -594,7 +603,7 @@ class TwinBridgeKeyboard:
                 {
                     "tabId": self._page.tab_id,
                     "method": "Input.dispatchKeyEvent",
-                    "params": {"type": "keyUp", "key": key_str, "windowsVirtualKeyCode": vk},
+                    "params": up_params,
                 },
             )
             return
