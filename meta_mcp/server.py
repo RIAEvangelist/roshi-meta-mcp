@@ -380,8 +380,14 @@ def manage_watch_rules(
     keyword: str = "",
     sender_filter: str = "",
     enabled: bool = True,
+    account_id: str = "",
+    cadence: bool | dict[str, Any] = False,
+    auto_star: bool = False,
+    conversation_id: str = "",
+    limit: int = 50,
+    force: bool = False,
 ) -> str:
-    """Manage local watch rules for Meta messages/posts (action='list' | 'add' | 'toggle' | 'delete')."""
+    """Manage local watch rules for Meta messages/posts (action='list' | 'add' | 'toggle' | 'delete' | 'delta_probe')."""
     act = action.strip().lower()
     if act == "add":
         return _json(
@@ -391,6 +397,10 @@ def manage_watch_rules(
                     platform=platform,
                     keyword=keyword,
                     sender_filter=sender_filter,
+                    account_id=account_id,
+                    cadence=cadence,
+                    auto_star=auto_star,
+                    conversation_id=conversation_id or None,
                 )
             }
         )
@@ -398,6 +408,15 @@ def manage_watch_rules(
         return _json({"updated": _VAULT.toggle_watch_rule(rule_id, enabled), "rule_id": rule_id})
     if act == "delete" and rule_id:
         return _json({"deleted": _VAULT.delete_watch_rule(rule_id), "rule_id": rule_id})
+    if act == "delta_probe":
+        return _json(
+            _VAULT.delta_probe_vault(
+                account_id=account_id or None,
+                platform=platform if platform and platform != "all" else None,
+                limit=limit,
+                force=force,
+            )
+        )
     return _json({"rules": _VAULT.list_watch_rules()})
 
 

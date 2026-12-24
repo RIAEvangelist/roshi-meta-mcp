@@ -70,6 +70,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp.add_argument("--platform", choices=list(SUPPORTED_PLATFORMS), default=None)
     p_exp.add_argument("--label", default="meta-archive")
 
+    p_watch = sub.add_parser("watch", help="List watch rules or run a cheap read-only SHA-256 delta probe")
+    p_watch.add_argument("action", choices=["list", "probe"], default="list", nargs="?")
+    p_watch.add_argument("--account-id", default="")
+    p_watch.add_argument("--platform", default="")
+    p_watch.add_argument("--limit", type=int, default=50)
+    p_watch.add_argument("--force", action="store_true")
+
     p_pol = sub.add_parser("policy", help="Inspect or lock/unlock the local Meta privacy policy")
     p_pol.add_argument("action", choices=["show", "lock", "unlock", "read-only-on", "read-only-off"])
 
@@ -140,6 +147,18 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "export":
         return _out(vault.export_archive_bundle(platform=args.platform, label=args.label))
+
+    if args.cmd == "watch":
+        if args.action == "probe":
+            return _out(
+                vault.delta_probe_vault(
+                    account_id=args.account_id or None,
+                    platform=args.platform or None,
+                    limit=args.limit,
+                    force=bool(args.force),
+                )
+            )
+        return _out({"rules": vault.list_watch_rules()})
 
     if args.cmd == "policy":
         pol = load_policy()
