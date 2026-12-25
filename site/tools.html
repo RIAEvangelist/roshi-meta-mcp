@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -8,35 +8,59 @@
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-<nav class="nav">
-  <a class="nav-brand" href="index.html"><img src="assets/logo.png" alt="Logo" />Roshi's Meta MCP</a>
-  <div class="nav-links">
-    <a href="index.html">Overview</a>
-    <a href="platforms.html">Platforms &amp; Modes</a>
-    <a class="active" href="tools.html">MCP Tools &amp; CLI</a>
-    <a href="security.html">Privacy &amp; Safety</a>
-    <a href="https://github.com/RIAEvangelist/roshi-meta-mcp">GitHub Repo ↗</a>
+<a class="skip-link" href="#main-content" data-i18n="skip_main">Skip to main content</a>
+<header class="nav" role="banner">
+  <a class="nav-brand" href="index.html"><img src="assets/logo.png" alt="Roshi's Meta MCP logo" /><span>Roshi's Meta MCP</span></a>
+  <div class="nav-controls">
+    <label class="sr-only" for="site-lang-select" data-i18n="lang_label">Language</label>
+    <select id="site-lang-select" class="lang-select" aria-label="Language selector">
+      <option value="en">EN</option>
+      <option value="es">ES</option>
+      <option value="fr">FR</option>
+      <option value="de">DE</option>
+      <option value="ja">JA</option>
+      <option value="ko">KO</option>
+      <option value="zh">ZH</option>
+      <option value="ar">AR</option>
+      <option value="pt">PT</option>
+      <option value="hi">HI</option>
+    </select>
+    <button id="nav-toggle" type="button" class="nav-toggle" aria-expanded="false" aria-controls="nav-links" aria-label="Toggle navigation menu">☰</button>
   </div>
-</nav>
-<main class="wrap">
+  <nav class="nav-actions" aria-label="Primary navigation">
+    <div id="nav-links" class="nav-links">
+      <a href="index.html" data-i18n="nav_overview">Overview</a>
+      <a href="platforms.html" data-i18n="nav_platforms">Platforms &amp; Modes</a>
+      <a class="active" aria-current="page" href="tools.html" data-i18n="nav_tools">MCP Tools &amp; CLI</a>
+      <a href="security.html" data-i18n="nav_security">Privacy &amp; Safety</a>
+      <a href="https://github.com/RIAEvangelist/roshi-meta-mcp" data-i18n="nav_github">GitHub Repo ↗</a>
+    </div>
+  </nav>
+</header>
+<div id="site-live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+<main id="main-content" class="wrap" tabindex="-1">
   <h1>MCP Tools &amp; Standalone CLI Reference</h1>
-  <table>
-    <thead><tr><th>Tool</th><th>Purpose</th></tr></thead>
-    <tbody>
-      <tr><td><code>meta_doctor</code></td><td>Vault stats, TWiN's Bridge status, privacy policy &amp; Roshi ecosystem diagnostics</td></tr>
-      <tr><td><code>connect_browser_session</code></td><td>Connect Facebook, Messenger, Instagram, Threads, WhatsApp Web or Business Suite via TWiN's Bridge</td></tr>
-      <tr><td><code>store_meta_api_credentials</code> / <code>verify_meta_api_account</code></td><td>Encrypt &amp; verify Meta Graph, Instagram, Threads, or WhatsApp Cloud API tokens</td></tr>
-      <tr><td><code>sync_meta_platform</code></td><td>Sync posts, inbox threads, and insights via live browser or Graph/Threads API</td></tr>
-      <tr><td><code>search_meta_vault</code></td><td>Cross-platform SQLite FTS5 search with policy filtering &amp; redaction</td></tr>
-      <tr><td><code>list_conversations</code> / <code>get_conversation_messages</code></td><td>Read unified Messenger, Instagram DM &amp; WhatsApp threads</td></tr>
-      <tr><td><code>list_posts</code> / <code>list_comments</code> / <code>get_insights_summary</code></td><td>Browse vaulted posts, Reels, Stories, Threads, comments &amp; Business Suite insights</td></tr>
-      <tr><td><code>publish_meta_post</code> / <code>reply_to_meta_comment</code> / <code>send_meta_message</code></td><td>Dry-run-gated publishing, scheduling, commenting &amp; messaging (<code>dry_run=True</code> default)</td></tr>
-      <tr><td><code>import_meta_data_export</code> / <code>export_meta_archive</code></td><td>Ingest offline Meta exports or write SHA-256 verified JSON/CSV/MD archive bundles</td></tr>
-      <tr><td><code>manage_drafts</code> / <code>manage_watch_rules</code> / <code>manage_privacy_policy</code></td><td>Staged drafts, keyword/sender alerts &amp; local safety policy</td></tr>
-      <tr><td><code>manage_hosting</code> / <code>open_dashboard</code></td><td>Local-Only / opt-in Intranet QR hosting and native desktop Studio window</td></tr>
-    </tbody>
-  </table>
+  <div class="table-wrap" role="region" tabindex="0" aria-labelledby="tools-table-caption">
+    <table>
+      <caption id="tools-table-caption">Roshi's Meta MCP tool catalog and local operations</caption>
+      <thead><tr><th scope="col">Tool</th><th scope="col">Purpose</th></tr></thead>
+      <tbody>
+        <tr><td><code>meta_doctor</code></td><td>Vault stats, TWiN's Bridge status, privacy policy &amp; Roshi ecosystem diagnostics</td></tr>
+        <tr><td><code>connect_browser_session</code></td><td>Connect Facebook, Messenger, Instagram, Threads, WhatsApp Web or Business Suite via TWiN's Bridge</td></tr>
+        <tr><td><code>store_meta_api_credentials</code> / <code>verify_meta_api_account</code></td><td>Encrypt &amp; verify Meta Graph, Instagram, Threads, or WhatsApp Cloud API tokens</td></tr>
+        <tr><td><code>sync_meta_platform</code></td><td>Sync posts, inbox threads, and insights via live browser or Graph/Threads API</td></tr>
+        <tr><td><code>search_meta_vault</code></td><td>Cross-platform SQLite FTS5 search with policy filtering &amp; redaction</td></tr>
+        <tr><td><code>list_conversations</code> / <code>get_conversation_messages</code></td><td>Read unified Messenger, Instagram DM &amp; WhatsApp threads</td></tr>
+        <tr><td><code>list_posts</code> / <code>list_comments</code> / <code>get_insights_summary</code></td><td>Browse vaulted posts, Reels, Stories, Threads, comments &amp; Business Suite insights</td></tr>
+        <tr><td><code>publish_meta_post</code> / <code>reply_to_meta_comment</code> / <code>send_meta_message</code></td><td>Dry-run-gated publishing, scheduling, commenting &amp; messaging (<code>dry_run=True</code> default)</td></tr>
+        <tr><td><code>import_meta_data_export</code> / <code>export_meta_archive</code></td><td>Ingest offline Meta exports or write SHA-256 verified JSON/CSV/MD archive bundles</td></tr>
+        <tr><td><code>manage_drafts</code> / <code>manage_watch_rules</code> / <code>manage_privacy_policy</code></td><td>Staged drafts, keyword/sender alerts &amp; local safety policy</td></tr>
+        <tr><td><code>manage_hosting</code> / <code>open_dashboard</code></td><td>Local-Only / opt-in Intranet QR hosting and native desktop Studio window</td></tr>
+      </tbody>
+    </table>
+  </div>
 </main>
-<footer><a href="https://github.com/RIAEvangelist/roshi-meta-mcp">GitHub Repository</a> · Runs 100% locally.</footer>
+<footer role="contentinfo"><a href="https://github.com/RIAEvangelist/roshi-meta-mcp">GitHub Repository</a> · Runs 100% locally.</footer>
+<script src="i18n.js" defer></script>
 </body>
 </html>

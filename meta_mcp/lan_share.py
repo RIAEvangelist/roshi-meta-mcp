@@ -674,7 +674,7 @@ def render_lan_signin_gate_html(service_name: str, *, canonical_hostname: str = 
     safe_name = html.escape(service_name or "Roshi Local Sanctuary")
     safe_host = html.escape(canonical_hostname or "")
     doc = f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -688,15 +688,30 @@ def render_lan_signin_gate_html(service_name: str, *, canonical_hostname: str = 
     color: #e6eef8; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     padding: 18px;
   }}
+  .sr-only {{
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }}
+  .skip-link {{
+    position: fixed; top: -120px; left: 14px; z-index: 9999;
+    background: #f5d27b; color: #08101c; font-weight: 700;
+    padding: 9px 14px; border-radius: 10px; text-decoration: none;
+  }}
+  .skip-link:focus {{ top: 10px; outline: 2px solid #fff; outline-offset: 2px; }}
+  :focus-visible {{ outline: 2px solid #f5d27b; outline-offset: 2px; }}
   .card {{
     width: 100%; max-width: 420px; padding: 28px 26px; border-radius: 18px;
     background: rgba(14, 23, 38, 0.94); border: 1px solid rgba(212, 168, 83, 0.36);
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
   }}
+  .card-top {{ display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }}
   .pill {{
     display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
     color: #d4a853; background: rgba(212, 168, 83, 0.14); border: 1px solid rgba(212, 168, 83, 0.34);
-    margin-bottom: 10px;
+  }}
+  .lang-sel {{
+    padding: 4px 8px; border-radius: 8px; background: #08101c; color: #e6eef8;
+    border: 1px solid #2b3c54; font-size: 12px;
   }}
   h1 {{ margin: 0 0 8px; font-size: 20px; color: #f8fafc; }}
   p {{ margin: 0 0 18px; font-size: 13.5px; color: #9aa9be; line-height: 1.5; }}
@@ -713,25 +728,95 @@ def render_lan_signin_gate_html(service_name: str, *, canonical_hostname: str = 
   }}
   .err {{ margin-top: 12px; font-size: 13px; color: #f87171; min-height: 18px; }}
   .note {{ margin-top: 14px; font-size: 12px; color: #7e90a8; }}
+  @media (prefers-reduced-motion: reduce) {{
+    *, *::before, *::after {{
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }}
+  }}
 </style>
 </head>
 <body>
-  <div class="card">
-    <div class="pill">INTRANET (LAN) ACCESS</div>
+  <a class="skip-link" href="#main-gate" data-i18n="skip_gate">Skip to Intranet sign-in</a>
+  <main id="main-gate" class="card" role="main" tabindex="-1">
+    <div class="card-top">
+      <div class="pill" data-i18n="gate_pill">INTRANET (LAN) ACCESS</div>
+      <label class="sr-only" for="gate-lang-select">Language</label>
+      <select id="gate-lang-select" class="lang-sel" aria-label="Select sign-in language">
+        <option value="en">EN</option><option value="es">ES</option><option value="fr">FR</option>
+        <option value="de">DE</option><option value="ja">JA</option><option value="ko">KO</option>
+        <option value="zh">ZH</option><option value="ar">AR</option><option value="pt">PT</option><option value="hi">HI</option>
+      </select>
+    </div>
     <h1>{safe_name}</h1>
-    <p id="status-msg">Enter the local Intranet access token shown on the host computer (or scan the QR code from the host dashboard).</p>
+    <p id="status-msg" role="status" aria-live="polite" data-i18n="gate_prompt">Enter the local Intranet access token shown on the host computer (or scan the QR code from the host dashboard).</p>
     <form id="pair-form">
+      <label class="sr-only" for="tok-input">Intranet access token</label>
       <input id="tok-input" type="password" autocomplete="off" placeholder="rsh_..." required />
-      <button type="submit" id="submit-btn">Sign In on This Device</button>
+      <button type="submit" id="submit-btn" data-i18n="gate_submit">Sign In on This Device</button>
     </form>
-    <div class="err" id="err-box"></div>
+    <div class="err" id="err-box" role="alert" aria-live="polite"></div>
     <div class="note">Sets a secure HttpOnly session cookie on this device — no token stays in the URL bar.{f" ({safe_host})" if safe_host else ""}</div>
     <div class="note" style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08);">
       Want trusted HTTPS padlock &amp; Installable App (PWA)? <a id="trust-link" href="/trust" style="color:#d4a853;font-weight:600;">Install Local CA Certificate</a>
     </div>
-  </div>
+  </main>
   <script>
     (function() {{
+      var LOCALES = ["en","es","fr","de","ja","ko","zh","ar","pt","hi"];
+      var I18N = {{
+        en: {{ skip_gate: "Skip to Intranet sign-in", gate_pill: "INTRANET (LAN) ACCESS", gate_submit: "Sign In on This Device", gate_prompt: "Enter the local Intranet access token shown on the host computer (or scan the QR code from the host dashboard)." }},
+        es: {{ skip_gate: "Ir al acceso Intranet", gate_pill: "ACCESO INTRANET (LAN)", gate_submit: "Iniciar sesión en este dispositivo", gate_prompt: "Ingresa el token local de Intranet mostrado en el equipo anfitrión (o escanea el código QR)." }},
+        fr: {{ skip_gate: "Aller à la connexion Intranet", gate_pill: "ACCÈS INTRANET (LAN)", gate_submit: "Se connecter sur cet appareil", gate_prompt: "Saisissez le jeton Intranet affiché sur l'ordinateur hôte (ou scannez le code QR)." }},
+        de: {{ skip_gate: "Zur Intranet-Anmeldung", gate_pill: "INTRANET-ZUGRIFF (LAN)", gate_submit: "Auf diesem Gerät anmelden", gate_prompt: "Geben Sie das lokale Intranet-Token ein (oder scannen Sie den QR-Code)." }},
+        ja: {{ skip_gate: "イントラネットサインインへ", gate_pill: "イントラネット (LAN)", gate_submit: "この端末でサインイン", gate_prompt: "ホストに表示されているイントラネットトークンを入力するか QR コードを読み取ってください。" }},
+        ko: {{ skip_gate: "인트라넷 로그인으로 이동", gate_pill: "인트라넷 (LAN) 접근", gate_submit: "이 기기에서 로그인", gate_prompt: "호스트에 표시된 로컬 인트라넷 토큰을 입력하거나 QR 코드를 스캔하세요." }},
+        zh: {{ skip_gate: "跳到局域网登录", gate_pill: "局域网 (LAN) 访问", gate_submit: "在此设备上登录", gate_prompt: "请输入主机上显示的本地局域网访问令牌（或扫描二维码）。" }},
+        ar: {{ skip_gate: "تخطي إلى تسجيل الدخول", gate_pill: "دخول الشبكة المحلية (LAN)", gate_submit: "تسجيل الدخول على هذا الجهاز", gate_prompt: "أدخل رمز الشبكة المحلية المعروض على الجهاز المضيف (أو امسح رمز QR)." }},
+        pt: {{ skip_gate: "Ir para login Intranet", gate_pill: "ACESSO INTRANET (LAN)", gate_submit: "Entrar neste dispositivo", gate_prompt: "Digite o token local de Intranet mostrado no host (ou escaneie o QR code)." }},
+        hi: {{ skip_gate: "इंट्रानेट साइन-इन पर जाएं", gate_pill: "इंट्रानेट (LAN) एक्सेस", gate_submit: "इस डिवाइस पर साइन इन करें", gate_prompt: "होस्ट कंप्यूटर पर दिखाया गया इंट्रानेट टोकन दर्ज करें (या QR कोड स्कैन करें)।" }}
+      }};
+      function normG(tag) {{
+        if (!tag) return "";
+        var raw = String(tag).trim().replace(/_/g, "-");
+        try {{
+          if (typeof Intl !== "undefined" && typeof Intl.Locale === "function") {{
+            var b = new Intl.Locale(raw).language.toLowerCase();
+            if (LOCALES.indexOf(b) !== -1) return b;
+          }}
+        }} catch (_) {{}}
+        var sub = raw.split("-")[0].toLowerCase();
+        return LOCALES.indexOf(sub) !== -1 ? sub : "";
+      }}
+      function initG() {{
+        try {{ var q = normG(new URLSearchParams(window.location.search || "").get("lang")); if (q) return q; }} catch (_) {{}}
+        try {{ var s = normG(localStorage.getItem("roshi_locale")); if (s) return s; }} catch (_) {{}}
+        var arr = [].concat(Array.isArray(navigator.languages) ? navigator.languages : [], navigator.language ? [navigator.language] : []);
+        for (var i = 0; i < arr.length; i++) {{ var h = normG(arr[i]); if (h) return h; }}
+        return "en";
+      }}
+      function applyG(code) {{
+        var l = normG(code) || "en";
+        var d = I18N[l] || I18N.en;
+        document.documentElement.lang = l;
+        document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
+        var nodes = document.querySelectorAll("[data-i18n]");
+        for (var i = 0; i < nodes.length; i++) {{
+          var k = nodes[i].getAttribute("data-i18n");
+          if (k && d[k]) nodes[i].textContent = d[k];
+        }}
+        var sel = document.getElementById("gate-lang-select");
+        if (sel) sel.value = l;
+      }}
+      applyG(initG());
+      var gsel = document.getElementById("gate-lang-select");
+      if (gsel) {{
+        gsel.addEventListener("change", function() {{
+          applyG(gsel.value);
+          try {{ localStorage.setItem("roshi_locale", gsel.value); }} catch (_) {{}}
+        }});
+      }}
       async function exchange(token) {{
         var err = document.getElementById("err-box");
         var msg = document.getElementById("status-msg");

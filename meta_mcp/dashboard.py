@@ -52,7 +52,7 @@ ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 def _render_dashboard_html() -> str:
     platforms_json = json.dumps(PLATFORM_META)
     return f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -85,6 +85,19 @@ html, body {{
   font-size: 13.5px;
 }}
 a {{ color: var(--cyan); text-decoration: none; }}
+.sr-only {{
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}}
+.skip-link {{
+  position: fixed; top: -120px; left: 14px; z-index: 9999;
+  background: var(--gold-bright); color: #08101c; font-weight: 700;
+  padding: 9px 14px; border-radius: 10px; text-decoration: none;
+}}
+.skip-link:focus {{ top: 10px; outline: 2px solid #fff; outline-offset: 2px; }}
+:focus-visible {{ outline: 2px solid var(--gold-bright); outline-offset: 2px; }}
+[dir="rtl"] .left-rail {{ border-right: none; border-left: 1px solid var(--border-soft); }}
+[dir="rtl"] .right-rail {{ border-left: none; border-right: 1px solid var(--border-soft); }}
 button, input, textarea, select {{
   font: inherit; color: var(--text); background: var(--panel-2);
   border: 1px solid var(--border-soft); border-radius: 8px;
@@ -271,35 +284,62 @@ body.theater .splitter {{ display: none !important; }}
   border: 1px solid var(--gold); color: var(--text); padding: 10px 14px;
   border-radius: 10px; z-index: 9900; display: none; max-width: 420px;
 }}
+@media (max-width: 960px) {{
+  html, body {{ height: auto; min-height: 100%; overflow: auto; overflow-x: hidden; }}
+  .topbar {{ height: auto; min-height: 54px; padding: 8px 12px; flex-wrap: wrap; }}
+  .search-wrap {{ order: 3; flex: 1 1 100%; max-width: none; min-width: 0; }}
+  .top-controls {{ flex-wrap: wrap; }}
+  .studio {{ flex-direction: column; height: auto; width: 100%; overflow: visible; }}
+  .splitter {{ display: none; }}
+  .left-rail, .right-rail {{ width: 100%; min-width: 0; max-width: none; border-left: none; border-right: none; border-bottom: 1px solid var(--border-soft); }}
+  .main-pane {{ width: 100%; min-width: 0; overflow: visible; }}
+  .content {{ overflow: visible; padding: 12px; }}
+}}
+@media (prefers-reduced-motion: reduce) {{
+  *, *::before, *::after {{
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }}
+}}
 </style>
 </head>
 <body>
-<button class="fullscreen-exit primary" onclick="toggleFullscreen()">Exit Fullscreen (Esc)</button>
+<a class="skip-link" href="#mainStage" data-i18n="skip_main">Skip to live Meta Studio workspace</a>
+<button type="button" class="fullscreen-exit primary" onclick="toggleFullscreen()">Exit Fullscreen (Esc)</button>
 
-<header class="topbar">
+<header class="topbar" role="banner">
   <div class="brand">
     <img src="/assets/logo.png" alt="Roshi Meta" />
     <div>
-      <div>Roshi's Meta Studio</div>
+      <div data-i18n="studio_title">Roshi's Meta Studio</div>
       <div class="sub">Facebook · Messenger · Instagram · Threads · WhatsApp · Business Suite</div>
     </div>
   </div>
-  <div class="search-wrap">
+  <div class="search-wrap" role="search" aria-label="Search Meta vault">
+    <label class="sr-only" for="globalSearch">Search Meta vault</label>
     <input id="globalSearch" placeholder="FTS5 search across all Meta vaults..." onkeydown="if(event.key==='Enter') runSearch()" />
-    <button class="cyan-btn" onclick="runSearch()">Search</button>
+    <button type="button" class="cyan-btn" onclick="runSearch()">Search</button>
   </div>
   <div class="top-controls">
+    <label class="sr-only" for="studioLangSelect">Language</label>
+    <select id="studioLangSelect" aria-label="Select Studio language" style="width:auto;min-height:32px;padding:4px 8px;font-size:12px">
+      <option value="en">EN</option><option value="es">ES</option><option value="fr">FR</option>
+      <option value="de">DE</option><option value="ja">JA</option><option value="ko">KO</option>
+      <option value="zh">ZH</option><option value="ar">AR</option><option value="pt">PT</option><option value="hi">HI</option>
+    </select>
     <span id="hostingBadge" class="pill local">LOCAL ONLY</span>
-    <button id="installAppBtn" class="cyan-btn" style="display:none" onclick="openInstallModal()">Install App</button>
-    <button title="Toggle Left Rail" onclick="toggleRail('left')">◧</button>
-    <button title="Toggle Right Inspector" onclick="toggleRail('right')">◨</button>
-    <button title="Theater Mode (T)" onclick="toggleTheater()">Theater</button>
-    <button title="Fullscreen (F)" onclick="toggleFullscreen()">⛶</button>
+    <button type="button" id="installAppBtn" class="cyan-btn" style="display:none" onclick="openInstallModal()">Install App</button>
+    <button type="button" id="toggleLeftBtn" title="Toggle Left Rail" aria-controls="leftRail" aria-expanded="true" aria-label="Toggle Left Rail" onclick="toggleRail('left')">◧</button>
+    <button type="button" id="toggleRightBtn" title="Toggle Right Inspector" aria-controls="rightRail" aria-expanded="true" aria-label="Toggle Right Inspector" onclick="toggleRail('right')">◨</button>
+    <button type="button" id="toggleTheaterBtn" title="Theater Mode (T)" aria-pressed="false" onclick="toggleTheater()">Theater</button>
+    <button type="button" title="Fullscreen (F)" aria-label="Toggle Fullscreen" onclick="toggleFullscreen()">⛶</button>
   </div>
 </header>
 
+<div id="studioLiveStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <div class="studio">
-  <aside id="leftRail" class="left-rail">
+  <aside id="leftRail" class="left-rail" aria-label="Meta platforms and quick sync">
     <div style="font-size:11.5px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.6px">Meta Platforms</div>
     <div id="platformList"></div>
     <div class="card" style="padding:10px">
@@ -308,34 +348,34 @@ body.theater .splitter {{ display: none !important; }}
     </div>
     <div class="card" style="padding:10px">
       <div style="font-size:12px;font-weight:700;color:var(--cyan);margin-bottom:6px">Quick Sync</div>
-      <button class="primary" style="width:100%;margin-bottom:6px" onclick="syncCurrentPlatform()">Sync Active Platform</button>
-      <button style="width:100%" onclick="exportBundle()">Export SHA-256 Archive</button>
+      <button type="button" class="primary" style="width:100%;margin-bottom:6px" onclick="syncCurrentPlatform()">Sync Active Platform</button>
+      <button type="button" style="width:100%" onclick="exportBundle()">Export SHA-256 Archive</button>
     </div>
   </aside>
 
-  <div id="leftSplitter" class="splitter" title="Drag to resize · Double-click to reset"></div>
+  <div id="leftSplitter" class="splitter" aria-hidden="true" title="Drag to resize · Double-click to reset"></div>
 
-  <main class="main-pane">
-    <nav class="tabs">
-      <button class="tab active" data-tab="overview" onclick="switchTab('overview')">Overview</button>
-      <button class="tab" data-tab="inbox" onclick="switchTab('inbox')">Unified Inbox</button>
-      <button class="tab" data-tab="posts" onclick="switchTab('posts')">Posts &amp; Feed</button>
-      <button class="tab" data-tab="insights" onclick="switchTab('insights')">Business &amp; Insights</button>
-      <button class="tab" data-tab="drafts" onclick="switchTab('drafts')">Drafts &amp; Composer</button>
-      <button class="tab" data-tab="connect" onclick="switchTab('connect')">Connect &amp; Import</button>
-      <button class="tab" data-tab="privacy" onclick="switchTab('privacy')">Privacy &amp; Watch</button>
-      <button class="tab" data-tab="hosting" onclick="switchTab('hosting')">Hosting &amp; LAN QR</button>
+  <main id="mainStage" class="main-pane" tabindex="-1">
+    <nav id="studioTabs" class="tabs" role="tablist" aria-label="Meta Studio sections">
+      <button id="tab-btn-overview" type="button" role="tab" aria-selected="true" aria-controls="tabContent" tabindex="0" class="tab active" data-tab="overview" onclick="switchTab('overview', this)">Overview</button>
+      <button id="tab-btn-inbox" type="button" role="tab" aria-selected="false" aria-controls="tabContent" tabindex="-1" class="tab" data-tab="inbox" onclick="switchTab('inbox', this)">Unified Inbox</button>
+      <button id="tab-btn-posts" type="button" role="tab" aria-selected="false" aria-controls="tabContent" tabindex="-1" class="tab" data-tab="posts" onclick="switchTab('posts', this)">Posts &amp; Feed</button>
+      <button id="tab-btn-insights" type="button" role="tab" aria-selected="false" aria-controls="tabContent" tabindex="-1" class="tab" data-tab="insights" onclick="switchTab('insights', this)">Business &amp; Insights</button>
+      <button id="tab-btn-drafts" type="button" role="tab" aria-selected="false" aria-controls="tabContent" tabindex="-1" class="tab" data-tab="drafts" onclick="switchTab('drafts', this)">Drafts &amp; Composer</button>
+      <button id="tab-btn-connect" type="button" role="tab" aria-selected="false" aria-controls="tabContent" tabindex="-1" class="tab" data-tab="connect" onclick="switchTab('connect', this)">Connect &amp; Import</button>
+      <button id="tab-btn-privacy" type="button" role="tab" aria-selected="false" aria-controls="tabContent" tabindex="-1" class="tab" data-tab="privacy" onclick="switchTab('privacy', this)">Privacy &amp; Watch</button>
+      <button id="tab-btn-hosting" type="button" role="tab" aria-selected="false" aria-controls="tabContent" tabindex="-1" class="tab" data-tab="hosting" onclick="switchTab('hosting', this)">Hosting &amp; LAN QR</button>
     </nav>
-    <section id="tabContent" class="content"></section>
+    <section id="tabContent" class="content" role="tabpanel" aria-labelledby="tab-btn-overview"></section>
   </main>
 
-  <div id="rightSplitter" class="splitter" title="Drag to resize · Double-click to reset"></div>
+  <div id="rightSplitter" class="splitter" aria-hidden="true" title="Drag to resize · Double-click to reset"></div>
 
-  <aside id="rightRail" class="right-rail">
+  <aside id="rightRail" class="right-rail" aria-label="Dry-Run Safe Composer and ecosystem health">
     <div class="card">
       <h3>Dry-Run Safe Composer</h3>
       <div class="form-row">
-        <label>Platform</label>
+        <label for="compPlatform">Platform</label>
         <select id="compPlatform">
           <option value="facebook">Facebook</option>
           <option value="instagram">Instagram</option>
@@ -346,15 +386,15 @@ body.theater .splitter {{ display: none !important; }}
         </select>
       </div>
       <div class="form-row">
-        <label>Account ID or Recipient</label>
+        <label for="compTarget">Account ID or Recipient</label>
         <input id="compTarget" placeholder="e.g. facebook:default or @handle / recipient" />
       </div>
       <div class="form-row">
-        <label>Post Caption / Message Text</label>
+        <label for="compBody">Post Caption / Message Text</label>
         <textarea id="compBody" placeholder="Draft your post, thread, or message..."></textarea>
       </div>
       <div style="display:flex;gap:6px">
-        <button class="primary" style="flex:1" onclick="stageDraftPreview()">Stage Dry-Run Preview</button>
+        <button type="button" class="primary" style="flex:1" onclick="stageDraftPreview()">Stage Dry-Run Preview</button>
       </div>
       <div style="font-size:11px;color:var(--muted);margin-top:6px">
         All publishing &amp; messaging actions default strictly to <strong>dry-run preview</strong> before live send.
@@ -373,7 +413,7 @@ body.theater .splitter {{ display: none !important; }}
   </aside>
 </div>
 
-<div id="mokugyoLoader" class="mokugyo-overlay">
+<div id="mokugyoLoader" class="mokugyo-overlay" role="status" aria-live="polite" aria-atomic="true">
   <div class="mokugyo-card">
     <div class="mokugyo-stage">
       <div class="mokugyo-ripple"></div>
@@ -384,20 +424,20 @@ body.theater .splitter {{ display: none !important; }}
   </div>
 </div>
 
-<div id="installModal" class="modal-bg">
+<div id="installModal" class="modal-bg" role="dialog" aria-modal="true" aria-labelledby="installModalTitle" hidden>
   <div class="modal">
-    <h3 style="margin-top:0;color:var(--gold-bright)">Install Roshi's Meta Studio as a Local Desktop App</h3>
+    <h3 id="installModalTitle" style="margin-top:0;color:var(--gold-bright)">Install Roshi's Meta Studio as a Local Desktop App</h3>
     <p style="color:var(--muted);line-height:1.5">
       Run Roshi's Meta Studio in its own dedicated chromeless window directly on <strong>https://{CANONICAL_HOSTNAME}/</strong>.
     </p>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
-      <button onclick="dismissInstallModal()">Not now</button>
-      <button class="primary" onclick="triggerPwaInstall()">Install Local App</button>
+      <button type="button" onclick="dismissInstallModal()">Not now</button>
+      <button type="button" class="primary" onclick="triggerPwaInstall()">Install Local App</button>
     </div>
   </div>
 </div>
 
-<div id="toast" class="toast"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script>
 const PLATFORMS = {platforms_json};
@@ -477,10 +517,16 @@ function initLayoutControls() {{
 }}
 function toggleRail(side) {{
   const el = document.getElementById(side === 'left' ? 'leftRail' : 'rightRail');
-  el.classList.toggle('collapsed');
-  localStorage.setItem('roshi_meta_' + side + '_col', el.classList.contains('collapsed') ? '1' : '0');
+  const collapsed = el.classList.toggle('collapsed');
+  const btn = document.getElementById(side === 'left' ? 'toggleLeftBtn' : 'toggleRightBtn');
+  if (btn) btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  localStorage.setItem('roshi_meta_' + side + '_col', collapsed ? '1' : '0');
 }}
-function toggleTheater() {{ document.body.classList.toggle('theater'); }}
+function toggleTheater() {{
+  const on = document.body.classList.toggle('theater');
+  const btn = document.getElementById('toggleTheaterBtn');
+  if (btn) btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+}}
 function toggleFullscreen() {{
   if (!document.fullscreenElement) {{
     document.body.classList.add('theater');
@@ -503,12 +549,22 @@ window.addEventListener('beforeinstallprompt', (e) => {{
   state.deferredInstallPrompt = e;
   document.getElementById('installAppBtn').style.display = 'inline-flex';
 }});
+let modalLastFocus = null;
 function openInstallModal() {{
   if (!isCanonicalOrigin()) return;
-  document.getElementById('installModal').classList.add('show');
+  const m = document.getElementById('installModal');
+  if (!m) return;
+  modalLastFocus = document.activeElement;
+  m.hidden = false;
+  m.classList.add('show');
+  const f = m.querySelector('button:not([disabled])');
+  if (f) f.focus();
 }}
 async function dismissInstallModal() {{
-  document.getElementById('installModal').classList.remove('show');
+  const m = document.getElementById('installModal');
+  if (m) {{ m.classList.remove('show'); m.hidden = true; }}
+  if (modalLastFocus && typeof modalLastFocus.focus === 'function') {{ try {{ modalLastFocus.focus(); }} catch (_) {{}} }}
+  modalLastFocus = null;
   await api('/api/v1/app/dismiss-install', {{ method: 'POST', body: '{{}}' }}).catch(() => {{}});
 }}
 async function triggerPwaInstall() {{
@@ -517,10 +573,23 @@ async function triggerPwaInstall() {{
     await state.deferredInstallPrompt.userChoice;
   }}
   await api('/api/v1/app/install', {{ method: 'POST', body: '{{}}' }}).catch(() => {{}});
-  document.getElementById('installModal').classList.remove('show');
+  const m = document.getElementById('installModal');
+  if (m) {{ m.classList.remove('show'); m.hidden = true; }}
   document.getElementById('installAppBtn').style.display = 'none';
   toast('Roshi Meta Studio registered as local desktop app.');
 }}
+document.addEventListener('keydown', (e) => {{
+  const m = document.getElementById('installModal');
+  if (!m || !m.classList.contains('show')) return;
+  if (e.key === 'Escape') {{ e.preventDefault(); dismissInstallModal(); return; }}
+  if (e.key === 'Tab') {{
+    const f = Array.from(m.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'));
+    if (f.length) {{
+      if (e.shiftKey && document.activeElement === f[0]) {{ e.preventDefault(); f[f.length - 1].focus(); }}
+      else if (!e.shiftKey && document.activeElement === f[f.length - 1]) {{ e.preventDefault(); f[0].focus(); }}
+    }}
+  }}
+}});
 
 function renderPlatformRail() {{
   const el = document.getElementById('platformList');
@@ -545,11 +614,34 @@ function selectPlatform(p) {{
   renderPlatformRail();
   renderTab();
 }}
-function switchTab(t) {{
+function switchTab(t, focusTab) {{
   state.activeTab = t;
-  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+  document.querySelectorAll('#studioTabs [role="tab"]').forEach(b => {{
+    const active = b.dataset.tab === t;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-selected', active ? 'true' : 'false');
+    b.setAttribute('tabindex', active ? '0' : '-1');
+    if (active && focusTab) b.focus();
+  }});
+  const panel = document.getElementById('tabContent');
+  if (panel) panel.setAttribute('aria-labelledby', 'tab-btn-' + t);
   renderTab();
 }}
+(function wireStudioTabs() {{
+  const bar = document.getElementById('studioTabs');
+  if (!bar) return;
+  bar.addEventListener('keydown', (e) => {{
+    const tabs = Array.from(bar.querySelectorAll('[role="tab"]'));
+    const idx = tabs.indexOf(document.activeElement);
+    if (idx === -1) return;
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextIdx = (idx + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = tabs.length - 1;
+    if (nextIdx >= 0) {{ e.preventDefault(); switchTab(tabs[nextIdx].dataset.tab, true); }}
+  }});
+}})();
 
 async function refreshStatus() {{
   state.status = await api('/api/v1/status');
@@ -828,6 +920,63 @@ async function rotateLanToken() {{
   await api('/api/v1/hosting', {{ method: 'POST', body: JSON.stringify({{ action: 'rotate_token' }}) }});
   toast('Rotated Bearer token (previous LAN sessions revoked).');
   await refreshStatus(); renderTab();
+}}
+
+const STUDIO_LOCALES = ['en','es','fr','de','ja','ko','zh','ar','pt','hi'];
+const STUDIO_I18N = {{
+  en: {{ skip_main: 'Skip to live Meta Studio workspace', studio_title: "Roshi's Meta Studio" }},
+  es: {{ skip_main: 'Saltar al espacio de trabajo Meta', studio_title: 'Estudio Meta de Roshi' }},
+  fr: {{ skip_main: 'Aller à l’espace de travail Meta', studio_title: 'Studio Meta de Roshi' }},
+  de: {{ skip_main: 'Zum Meta-Arbeitsbereich springen', studio_title: 'Roshis Meta Studio' }},
+  ja: {{ skip_main: 'Meta ワークスペースへ移動', studio_title: 'Roshi Meta スタジオ' }},
+  ko: {{ skip_main: 'Meta 작업 공간으로 건너뛰기', studio_title: 'Roshi Meta 스튜디오' }},
+  zh: {{ skip_main: '跳到 Meta 工作区', studio_title: 'Roshi Meta 工作室' }},
+  ar: {{ skip_main: 'تخطي إلى مساحة عمل Meta', studio_title: 'استوديو Meta من Roshi' }},
+  pt: {{ skip_main: 'Ir para o espaço de trabalho Meta', studio_title: 'Estúdio Meta da Roshi' }},
+  hi: {{ skip_main: 'Meta कार्यक्षेत्र पर जाएं', studio_title: 'Roshi Meta स्टूडियो' }}
+}};
+function normStudioLoc(t) {{
+  if (!t) return '';
+  const raw = String(t).trim().replace(/_/g, '-');
+  try {{
+    if (typeof Intl !== 'undefined' && typeof Intl.Locale === 'function') {{
+      const b = (new Intl.Locale(raw)).language.toLowerCase();
+      if (STUDIO_LOCALES.includes(b)) return b;
+    }}
+  }} catch (_) {{}}
+  const sub = raw.split('-')[0].toLowerCase();
+  return STUDIO_LOCALES.includes(sub) ? sub : '';
+}}
+function initStudioLoc() {{
+  try {{ const q = normStudioLoc(new URLSearchParams(window.location.search || '').get('lang')); if (q) return q; }} catch (_) {{}}
+  try {{ const sv = normStudioLoc(localStorage.getItem('roshi_locale')); if (sv) return sv; }} catch (_) {{}}
+  const arr = [...(Array.isArray(navigator.languages) ? navigator.languages : []), navigator.language].filter(Boolean);
+  for (const tag of arr) {{ const hit = normStudioLoc(tag); if (hit) return hit; }}
+  return 'en';
+}}
+function applyStudioLoc(code, announce) {{
+  const l = normStudioLoc(code) || 'en';
+  const d = STUDIO_I18N[l] || STUDIO_I18N.en;
+  document.documentElement.lang = l;
+  document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr';
+  document.querySelectorAll('[data-i18n]').forEach(el => {{
+    const k = el.getAttribute('data-i18n');
+    if (k && d[k]) el.textContent = d[k];
+  }});
+  const sel = document.getElementById('studioLangSelect');
+  if (sel) sel.value = l;
+  if (announce) {{
+    const st = document.getElementById('studioLiveStatus');
+    if (st) st.textContent = 'Language switched to ' + l;
+  }}
+}}
+applyStudioLoc(initStudioLoc(), false);
+const langSel = document.getElementById('studioLangSelect');
+if (langSel) {{
+  langSel.addEventListener('change', () => {{
+    applyStudioLoc(langSel.value, true);
+    try {{ localStorage.setItem('roshi_locale', langSel.value); }} catch (_) {{}}
+  }});
 }}
 
 if ('serviceWorker' in navigator && isCanonicalOrigin()) {{

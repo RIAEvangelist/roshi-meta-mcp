@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -8,39 +8,60 @@
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-<nav class="nav">
-  <a class="nav-brand" href="index.html"><img src="assets/logo.png" alt="Logo" />Roshi's Meta MCP</a>
-  <div class="nav-links">
-    <a class="active" href="index.html">Overview</a>
-    <a href="platforms.html">Platforms &amp; Modes</a>
-    <a href="tools.html">MCP Tools &amp; CLI</a>
-    <a href="security.html">Privacy &amp; Safety</a>
-    <a href="https://github.com/RIAEvangelist/roshi-meta-mcp">GitHub Repo ↗</a>
+<a class="skip-link" href="#main-content" data-i18n="skip_main">Skip to main content</a>
+<header class="nav" role="banner">
+  <a class="nav-brand" href="index.html"><img src="assets/logo.png" alt="Roshi's Meta MCP logo" /><span>Roshi's Meta MCP</span></a>
+  <div class="nav-controls">
+    <label class="sr-only" for="site-lang-select" data-i18n="lang_label">Language</label>
+    <select id="site-lang-select" class="lang-select" aria-label="Language selector">
+      <option value="en">EN</option>
+      <option value="es">ES</option>
+      <option value="fr">FR</option>
+      <option value="de">DE</option>
+      <option value="ja">JA</option>
+      <option value="ko">KO</option>
+      <option value="zh">ZH</option>
+      <option value="ar">AR</option>
+      <option value="pt">PT</option>
+      <option value="hi">HI</option>
+    </select>
+    <button id="nav-toggle" type="button" class="nav-toggle" aria-expanded="false" aria-controls="nav-links" aria-label="Toggle navigation menu">☰</button>
   </div>
-</nav>
-<main class="wrap">
+  <nav class="nav-actions" aria-label="Primary navigation">
+    <div id="nav-links" class="nav-links">
+      <a class="active" aria-current="page" href="index.html" data-i18n="nav_overview">Overview</a>
+      <a href="platforms.html" data-i18n="nav_platforms">Platforms &amp; Modes</a>
+      <a href="tools.html" data-i18n="nav_tools">MCP Tools &amp; CLI</a>
+      <a href="security.html" data-i18n="nav_security">Privacy &amp; Safety</a>
+      <a href="https://github.com/RIAEvangelist/roshi-meta-mcp" data-i18n="nav_github">GitHub Repo ↗</a>
+    </div>
+  </nav>
+</header>
+<div id="site-live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+<main id="main-content" class="wrap" tabindex="-1">
+  <h1>Roshi's Meta MCP</h1>
   <img class="hero-img" src="assets/roshi-meta-mcp-header.png" alt="Roshi's Meta MCP Banner" />
   <div class="notice">
     <strong>100% Local-First Architecture:</strong> Roshi's Meta MCP runs entirely on your own computer, device, or private server — never as a cloud SaaS. Built with first-class support for <strong>Hermes, OpenClaw, Antigravity, Claude Code, Codex, VS Code / Copilot</strong>, and standalone CLI scripts.
   </div>
   <div class="grid">
     <div class="card">
-      <h3>6 Meta Platforms, One Vault</h3>
+      <h2>6 Meta Platforms, One Vault</h2>
       <p>Unify <strong>Facebook, Messenger, Instagram, Threads, WhatsApp Web, and Meta Business Suite</strong> inside one searchable SHA-256 SQLite FTS5 archive.</p>
       <a href="platforms.html">Explore platforms →</a>
     </div>
     <div class="card">
-      <h3>Hybrid Connection Engine</h3>
+      <h2>Hybrid Connection Engine</h2>
       <p>Connect instantly via <strong>TWiN's Bridge MV3</strong> (zero CDP prompts), add DPAPI-encrypted <strong>Graph/Threads/Cloud API</strong> tokens, or import offline Meta ZIP exports.</p>
       <a href="platforms.html">See connection modes →</a>
     </div>
     <div class="card">
-      <h3>Dry-Run-Safe Publishing</h3>
+      <h2>Dry-Run-Safe Publishing</h2>
       <p>Every outbound post, Reel, Thread, comment reply, or DM defaults strictly to a <strong>dry-run preview</strong> before live confirmation, backed by a CLI-lockable privacy policy.</p>
       <a href="security.html">Review guardrails →</a>
     </div>
     <div class="card">
-      <h3>Roshi's Meta Studio</h3>
+      <h2>Roshi's Meta Studio</h2>
       <p>Native chromeless desktop app on <code>https://roshi.meta.local/</code> with resizable rails, Theater &amp; Fullscreen modes, and opt-in Intranet QR sharing.</p>
       <a href="tools.html">View MCP tools &amp; CLI →</a>
     </div>
@@ -51,12 +72,13 @@ cd roshi-meta-mcp
 pip install -e .
 roshi-meta-cli doctor</pre>
 </main>
-<footer>
+<footer role="contentinfo">
   <a href="https://github.com/RIAEvangelist/roshi-meta-mcp">GitHub</a> ·
   <a href="https://pypi.org/project/roshi-meta-mcp/">PyPI</a> ·
   <a href="https://glama.ai/mcp/servers/@RIAEvangelist/roshi-meta-mcp">Glama</a> ·
   MIT License · Runs 100% locally on hardware you control.
-      <span style="display:inline-flex;gap:.45rem;flex-wrap:wrap;">&middot; <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.RIAEvangelist/roshi-meta-mcp" target="_blank" rel="noopener">Official MCP Registry</a></span>
-    </footer>
+  <span style="display:inline-flex;gap:.45rem;flex-wrap:wrap;">&middot; <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.RIAEvangelist/roshi-meta-mcp" target="_blank" rel="noopener">Official MCP Registry</a></span>
+</footer>
+<script src="i18n.js" defer></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -8,33 +8,54 @@
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-<nav class="nav">
-  <a class="nav-brand" href="index.html"><img src="assets/logo.png" alt="Logo" />Roshi's Meta MCP</a>
-  <div class="nav-links">
-    <a href="index.html">Overview</a>
-    <a class="active" href="platforms.html">Platforms &amp; Modes</a>
-    <a href="tools.html">MCP Tools &amp; CLI</a>
-    <a href="security.html">Privacy &amp; Safety</a>
-    <a href="https://github.com/RIAEvangelist/roshi-meta-mcp">GitHub Repo ↗</a>
+<a class="skip-link" href="#main-content" data-i18n="skip_main">Skip to main content</a>
+<header class="nav" role="banner">
+  <a class="nav-brand" href="index.html"><img src="assets/logo.png" alt="Roshi's Meta MCP logo" /><span>Roshi's Meta MCP</span></a>
+  <div class="nav-controls">
+    <label class="sr-only" for="site-lang-select" data-i18n="lang_label">Language</label>
+    <select id="site-lang-select" class="lang-select" aria-label="Language selector">
+      <option value="en">EN</option>
+      <option value="es">ES</option>
+      <option value="fr">FR</option>
+      <option value="de">DE</option>
+      <option value="ja">JA</option>
+      <option value="ko">KO</option>
+      <option value="zh">ZH</option>
+      <option value="ar">AR</option>
+      <option value="pt">PT</option>
+      <option value="hi">HI</option>
+    </select>
+    <button id="nav-toggle" type="button" class="nav-toggle" aria-expanded="false" aria-controls="nav-links" aria-label="Toggle navigation menu">☰</button>
   </div>
-</nav>
-<main class="wrap">
+  <nav class="nav-actions" aria-label="Primary navigation">
+    <div id="nav-links" class="nav-links">
+      <a href="index.html" data-i18n="nav_overview">Overview</a>
+      <a class="active" aria-current="page" href="platforms.html" data-i18n="nav_platforms">Platforms &amp; Modes</a>
+      <a href="tools.html" data-i18n="nav_tools">MCP Tools &amp; CLI</a>
+      <a href="security.html" data-i18n="nav_security">Privacy &amp; Safety</a>
+      <a href="https://github.com/RIAEvangelist/roshi-meta-mcp" data-i18n="nav_github">GitHub Repo ↗</a>
+    </div>
+  </nav>
+</header>
+<div id="site-live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+<main id="main-content" class="wrap" tabindex="-1">
   <h1>Platforms &amp; Hybrid Connection Modes</h1>
   <div class="grid">
     <div class="card">
-      <h3>1. TWiN's Bridge MV3 (Default Live Mode)</h3>
+      <h2>1. TWiN's Bridge MV3 (Default Live Mode)</h2>
       <p>Connects to your signed-in Chrome/Edge profile with zero remote-debugging prompts, zero browser freezing, and Roshi's visual "Under Agent Control" tab halo across Facebook, Messenger, Instagram, Threads, WhatsApp Web, and Business Suite.</p>
     </div>
     <div class="card">
-      <h3>2. Official Meta Graph &amp; Threads APIs</h3>
-      <p>Store Facebook Page, Instagram Professional, Threads API (`graph.threads.net`), and WhatsApp Cloud API tokens encrypted locally via Windows DPAPI / `0600` PBKDF2-HMAC-SHA256 for insights, scheduling, and 2-step publishing.</p>
+      <h2>2. Official Meta Graph &amp; Threads APIs</h2>
+      <p>Store Facebook Page, Instagram Professional, Threads API (<code>graph.threads.net</code>), and WhatsApp Cloud API tokens encrypted locally via Windows DPAPI / <code>0600</code> PBKDF2-HMAC-SHA256 for insights, scheduling, and 2-step publishing.</p>
     </div>
     <div class="card">
-      <h3>3. Offline Meta Export Importer</h3>
-      <p>Import Facebook, Instagram, and Threads "Download Your Information" ZIP/folders/JSON or WhatsApp `.txt` chat exports directly into SQLite FTS5 — automatically repairing Meta's Latin-1 UTF-8 mojibake.</p>
+      <h2>3. Offline Meta Export Importer</h2>
+      <p>Import Facebook, Instagram, and Threads "Download Your Information" ZIP/folders/JSON or WhatsApp <code>.txt</code> chat exports directly into SQLite FTS5 — automatically repairing Meta's Latin-1 UTF-8 mojibake.</p>
     </div>
   </div>
 </main>
-<footer><a href="https://github.com/RIAEvangelist/roshi-meta-mcp">GitHub Repository</a> · Runs 100% locally.</footer>
+<footer role="contentinfo"><a href="https://github.com/RIAEvangelist/roshi-meta-mcp">GitHub Repository</a> · Runs 100% locally.</footer>
+<script src="i18n.js" defer></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -8,37 +8,58 @@
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-<nav class="nav">
-  <a class="nav-brand" href="index.html"><img src="assets/logo.png" alt="Logo" />Roshi's Meta MCP</a>
-  <div class="nav-links">
-    <a href="index.html">Overview</a>
-    <a href="platforms.html">Platforms &amp; Modes</a>
-    <a href="tools.html">MCP Tools &amp; CLI</a>
-    <a class="active" href="security.html">Privacy &amp; Safety</a>
-    <a href="https://github.com/RIAEvangelist/roshi-meta-mcp">GitHub Repo ↗</a>
+<a class="skip-link" href="#main-content" data-i18n="skip_main">Skip to main content</a>
+<header class="nav" role="banner">
+  <a class="nav-brand" href="index.html"><img src="assets/logo.png" alt="Roshi's Meta MCP logo" /><span>Roshi's Meta MCP</span></a>
+  <div class="nav-controls">
+    <label class="sr-only" for="site-lang-select" data-i18n="lang_label">Language</label>
+    <select id="site-lang-select" class="lang-select" aria-label="Language selector">
+      <option value="en">EN</option>
+      <option value="es">ES</option>
+      <option value="fr">FR</option>
+      <option value="de">DE</option>
+      <option value="ja">JA</option>
+      <option value="ko">KO</option>
+      <option value="zh">ZH</option>
+      <option value="ar">AR</option>
+      <option value="pt">PT</option>
+      <option value="hi">HI</option>
+    </select>
+    <button id="nav-toggle" type="button" class="nav-toggle" aria-expanded="false" aria-controls="nav-links" aria-label="Toggle navigation menu">☰</button>
   </div>
-</nav>
-<main class="wrap">
+  <nav class="nav-actions" aria-label="Primary navigation">
+    <div id="nav-links" class="nav-links">
+      <a href="index.html" data-i18n="nav_overview">Overview</a>
+      <a href="platforms.html" data-i18n="nav_platforms">Platforms &amp; Modes</a>
+      <a href="tools.html" data-i18n="nav_tools">MCP Tools &amp; CLI</a>
+      <a class="active" aria-current="page" href="security.html" data-i18n="nav_security">Privacy &amp; Safety</a>
+      <a href="https://github.com/RIAEvangelist/roshi-meta-mcp" data-i18n="nav_github">GitHub Repo ↗</a>
+    </div>
+  </nav>
+</header>
+<div id="site-live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+<main id="main-content" class="wrap" tabindex="-1">
   <h1>Privacy, Encryption &amp; Safety Invariants</h1>
   <div class="grid">
     <div class="card">
-      <h3>Dry-Run Preview First</h3>
+      <h2>Dry-Run Preview First</h2>
       <p>Every outbound mutation (posting, scheduling, commenting, DM sending) stages a preview draft by default and requires explicit <code>dry_run=False, confirm=True</code>.</p>
     </div>
     <div class="card">
-      <h3>CLI-Lockable Policy</h3>
+      <h2>CLI-Lockable Policy</h2>
       <p>Run <code>roshi-meta-cli policy lock</code> or <code>read-only-on</code> so no AI agent can weaken ignore lists, redaction rules, or platform scopes.</p>
     </div>
     <div class="card">
-      <h3>Encrypted Local Storage</h3>
+      <h2>Encrypted Local Storage</h2>
       <p>Secrets live strictly outside source repos under <code>TWiN/Roshi-MCP/meta/state/tokens/</code> encrypted via Windows DPAPI or owner-only PBKDF2-HMAC-SHA256.</p>
     </div>
     <div class="card">
-      <h3>Non-Destructive SHA-256 Vault</h3>
+      <h2>Non-Destructive SHA-256 Vault</h2>
       <p>Edits and remote deletions preserve <code>original_text</code>, <code>edit_history</code>, and SHA-256 digests for verifiable local archiving.</p>
     </div>
   </div>
 </main>
-<footer><a href="https://github.com/RIAEvangelist/roshi-meta-mcp">GitHub Repository</a> · Runs 100% locally.</footer>
+<footer role="contentinfo"><a href="https://github.com/RIAEvangelist/roshi-meta-mcp">GitHub Repository</a> · Runs 100% locally.</footer>
+<script src="i18n.js" defer></script>
 </body>
 </html>
